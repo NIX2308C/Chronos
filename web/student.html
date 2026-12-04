@@ -1785,11 +1785,11 @@
       sw.appendChild(dbgKV([["Hints",st.hint_strength],["Personality",d.personality],["New chat",d.new_chat?"yes":"no"],
         ["History sent",d.history_turns!=null?d.history_turns+" turns":null]]));
       body.appendChild(dbgSection("Course settings in effect",sw));
-      const calls=d.model_calls||[];
+      const modelCalls=d.model_calls||[];
       body.appendChild(dbgSection("Model that answered",dbgKV([["Model",d.model||"none, the model never ran"],["Provider",d.provider],
         ["Fallback",d.model?(d.fallback?"yes, Gemini failed: "+(d.fallback_reason||"unknown"):"no, answered directly"):null],
         ["Skipped",(d.skipped_models||[]).map(m=>m.model+" ("+m.error+")").join("; ")],
-        ["Calls",calls.length>1?calls.map(c=>c.model+(c.fallback?" (fallback)":"")).join(" → "):null]])));
+        ["Calls",modelCalls.length>1?modelCalls.map(c=>c.model+(c.fallback?" (fallback)":"")).join(" → "):null]])));
       body.appendChild(dbgSection("Tokens",dbgKV([["Prompt",fmtN(tok.prompt)],["Reply",fmtN(tok.reply)],["Total",fmtN(tok.total)]])));
 
       const actions=dbgEl("div","dbg-actions");

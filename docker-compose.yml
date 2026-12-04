@@ -1,10 +1,10 @@
-# Runs Chronos and its embedding model together on one machine:
+# Runs Docent and its embedding model together on one machine:
 #
 #   docker compose up -d --build
 #
-# Both services restart on their own (crash, reboot, Docker restart), and Chronos only
+# Both services restart on their own (crash, reboot, Docker restart), and Docent only
 # starts once the embedding server is healthy. The embedding server is reachable only
-# from Chronos over the compose network (http://embed:8080/v1), so it needs no Cloudflare
+# from Docent over the compose network (http://embed:8080/v1), so it needs no Cloudflare
 # tunnel and no published port. Secrets and the rest of the config come from `.env`
 # (see README "Running it locally"); LLM_API_KEY is any string you pick, it is shared by
 # both services. Make sure Docker itself starts at boot (Linux: `systemctl enable docker`;
@@ -28,7 +28,7 @@ services:
       retries: 30
       start_period: 120s
 
-  chronos:
+  docent:
     build: .
     restart: unless-stopped
     env_file: .env
@@ -37,7 +37,7 @@ services:
       EMBED_MODEL_ID: embeddinggemma
       PORT: "8080"
     ports:
-      - "${CHRONOS_PORT:-8080}:8080"
+      - "${DOCENT_PORT:-8080}:8080"
     depends_on:
       embed:
         condition: service_healthy

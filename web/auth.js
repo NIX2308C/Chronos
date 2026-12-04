@@ -1,4 +1,4 @@
-/* Chronos shared auth helper.
+/* Docent shared auth helper.
  *
  * Wraps Firebase Email/Password auth so every page can sign in, stay signed in,
  * read the user's role, and call the backend with a Bearer token — without each
@@ -10,7 +10,7 @@
  *   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
  *   <script src="auth.js"></script>
  *
- * Then: await Chronos.ready;  // config loaded + firebase initialized
+ * Then: await Docent.ready;  // config loaded + firebase initialized
  */
 (function () {
   // Same-origin when served by Flask (deployed); the dev server when opened via
@@ -21,8 +21,8 @@
   let _auth = null;
   let _role = null;          // cached role for the current user
   let _roleUid = null;       // uid the cached role belongs to
-  const CONFIG_KEY = "chronos-auth-config";
-  const ROLE_KEY = "chronos-role";
+  const CONFIG_KEY = "docent-auth-config";
+  const ROLE_KEY = "docent-role";
   const CONFIG_TTL = 24 * 60 * 60 * 1000;
   const ROLE_TTL = 10 * 60 * 1000;
   // What the last verified sign-in looked like: {uid, email, role, dev}. It lets
@@ -30,7 +30,7 @@
   // lets the app pages paint their shell straight away. It is a hint, never a
   // grant — every API call is still authorized by the server — and it is cleared
   // on sign-out and whenever a page bounces the user back to login.
-  const HINT_KEY = "chronos-hint";
+  const HINT_KEY = "docent-hint";
 
   function readHint() {
     try {
@@ -116,7 +116,7 @@
   // fetch() against the backend with the Bearer token attached.
   async function apiFetch(path, opts = {}) {
     // Developer tool (Settings → Developer): add artificial latency to every call.
-    const lag = Number(localStorage.getItem("chronos-dev-lag")) || 0;
+    const lag = Number(localStorage.getItem("docent-dev-lag")) || 0;
     if (lag > 0) await new Promise((r) => setTimeout(r, lag));
     const token = await idToken();
     const headers = Object.assign({}, opts.headers || {});
@@ -304,7 +304,7 @@
   // Teacher: delete a class and its rules.
   function deleteClass(id) { return apiJson("/classes/" + encodeURIComponent(id), undefined, "DELETE"); }
 
-  window.Chronos = {
+  window.Docent = {
     BASE, ready, onUser, idToken, apiFetch, apiJson,
     login, signup, logout, me, requireRole, friendlyAuthError, hint: readHint, whenSignedIn,
     listClasses, createClass, joinClass, deleteClass,

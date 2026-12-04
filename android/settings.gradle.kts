@@ -15,5 +15,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Chronos"
+rootProject.name = "Docent"
 include(":app")

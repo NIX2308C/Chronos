@@ -1,13 +1,13 @@
 # Android port
 
-Plan for shipping Chronos on Android. Nothing here is built yet — this is the
+Plan for shipping Docent on Android. Nothing here is built yet — this is the
 agreed approach and the order to do it in. Every line reference below was checked
 against the tree at `e80114f`; if the pages have moved since, re-check before
 editing rather than trusting the number.
 
 ## The shape of it
 
-Chronos ships as a **Trusted Web Activity**: an Android package, built with
+Docent ships as a **Trusted Web Activity**: an Android package, built with
 Bubblewrap, that opens the deployed site full-screen in Chrome with no browser
 chrome. The pages stay exactly what they are today; there is no second
 implementation of the tutor, the knowledge panel or the analytics to keep in
@@ -29,13 +29,13 @@ chat renderer, the quiz/flashcard/concept-map UI and the analytics views would
 all have to be rebuilt and then kept in step with the web app forever.
 
 What a TWA gives us for free: Firebase `Persistence.LOCAL` and the
-`chronos-theme` / `chronos-role` / `chronos_student_class` keys survive app
+`docent-theme` / `docent-role` / `docent_student_class` keys survive app
 restarts, and a user already signed in on the web is signed in in the app.
 
 ## Phase A — make the site usable on a phone — DONE (9a2dac4)
 
 **Built.** Pure web work: no Android toolchain, no Play account, and every fix
-also helps anyone opening Chronos on a phone browser today. The rest of this
+also helps anyone opening Docent on a phone browser today. The rest of this
 section is what was done, kept as the record of how it works.
 
 **Confirmed working on a real Android device** by the repo owner, after
@@ -62,7 +62,7 @@ them four times, add two files and serve them exactly like `theme.css` /
 - **`mobile.js`** — attribute-driven, mirroring how `theme.js` finds
   `[data-theme-toggle]`. It wires up `[data-drawer]`, `[data-drawer-toggle]`,
   `[data-drawer-scrim]` and `[data-drawer-close]` on `DOMContentLoaded` and
-  exposes `window.ChronosDrawer = {open, close, toggle}`. It owns
+  exposes `window.DocentDrawer = {open, close, toggle}`. It owns
   `aria-expanded`, Escape, scrim tap, moving focus into the drawer on open and
   back to the toggle on close, and closing on a click of any
   `[data-drawer-close]` element.
@@ -293,7 +293,7 @@ confirm all four pages are visually unchanged.
 
 | Field | Value | Why |
 |---|---|---|
-| `name` / `short_name` | `Chronos` | |
+| `name` / `short_name` | `Docent` | |
 | `start_url` | `/login.html` | `/` is a 302 to it (`app.py:1303-1308`); this avoids a redirect on every launch |
 | `scope` | `/` | |
 | `display` | `standalone` | |
@@ -324,7 +324,7 @@ def page_icon(name):
 
 There is not a single icon in the repo today, not even a favicon. Generate 192,
 512, a 512 marked `"purpose":"maskable"`, and a favicon — crimson `#E2001A` mark
-on paper `#F7F4EC`, from the `Chronos<span class="text-primary">.</span>`
+on paper `#F7F4EC`, from the `Docent<span class="text-primary">.</span>`
 wordmark. Three things about that are easy to get wrong:
 
 - **Pillow is not a dependency and must not become one.** `requirements.txt`
@@ -359,7 +359,7 @@ crops the mark.)
 The workflow builds and publishes. Verified on the published artefact, not
 just on a green tick: the release asset is a real signed Android package
 (`AndroidManifest.xml`, `classes.dex`, `resources.arsc`, an APK Signing Block),
-its SHA-256 matches the digest GitHub recorded, `com.chronos.tutor` is the
+its SHA-256 matches the digest GitHub recorded, `com.docent.tutor` is the
 package id, and the `-PtwaHost` plumbing reached both the manifest's intent
 filter and the launch URL in `resources.arsc`.
 
@@ -386,8 +386,8 @@ What is in `android/`:
 | Piece | Choice |
 |---|---|
 | AGP / Gradle | **8.7.3 on Gradle 8.9**. `compileSdk 35` needs AGP ≥ 8.6, and AGP 8.7 needs Gradle ≥ 8.9, so the 8.5 this file used to suggest is too low. |
-| Ids | `com.chronos.tutor`, `minSdk 21`, `targetSdk`/`compileSdk 35`. |
-| The host | One Gradle property, `-PtwaHost=`. `app/build.gradle` feeds it to the launch URL, the intent filter and the asset statement together, so they cannot drift. Default is `chronos-not-deployed-yet.invalid` — `.invalid` is reserved by RFC 2606 and can never resolve, so a build that forgot to set the host fails visibly. |
+| Ids | `com.docent.tutor`, `minSdk 21`, `targetSdk`/`compileSdk 35`. |
+| The host | One Gradle property, `-PtwaHost=`. `app/build.gradle` feeds it to the launch URL, the intent filter and the asset statement together, so they cannot drift. Default is `docent-not-deployed-yet.invalid` — `.invalid` is reserved by RFC 2606 and can never resolve, so a build that forgot to set the host fails visibly. |
 | Icons | Legacy mipmaps at five densities plus a real adaptive icon (separate foreground and background layers), generated from the Phase B mark. The foreground is checked to sit inside the middle 72dp of 108dp so no launcher mask clips it. |
 | Wrapper | Committed, pinned to 8.9, so the project builds on any normal machine too. |
 
@@ -413,7 +413,7 @@ and set the `host` input. Nothing needs committing to change where the app point
   the splash/adaptive-icon bug in COMMIT_LOG.md. To re-check a future build:
 
 ```
-adb install chronos-<host>-debug.apk
+adb install docent-<host>-debug.apk
 adb shell am start -a android.intent.action.VIEW -d https://<host>/login.html
 ```
 
@@ -423,7 +423,7 @@ URL bar.
 ## Phase D — hardening
 
 - **Back button.** Chrome maps it to history automatically. `transition.js` sets
-  `sessionStorage["chronos-wipe"]` before navigating, and a back-navigation out
+  `sessionStorage["docent-wipe"]` before navigating, and a back-navigation out
   of the bfcache could in principle leave `html.wiping` painted — but
   `transition.js:98-106` already handles `pageshow` with `e.persisted`, clearing
   the classes and the flag, and each `<head>` carries a 2500 ms failsafe on top.

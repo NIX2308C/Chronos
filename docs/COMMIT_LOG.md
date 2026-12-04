@@ -53,7 +53,7 @@ the reason it got reverted in the first place:
 - every ```json reply failed to parse: the fence-stripping regex had a doubled
   backslash, so it matched a literal "\s" and never stripped anything. that was
   the 502
-- dropped the hidden <chronos-tool> marker and the "quiz me" regex. the model now
+- dropped the hidden <docent-tool> marker and the "quiz me" regex. the model now
   calls a declared create_practice_activity function instead, which it can't
   forget to format
 - added practice chips under the newest answer so a student can just tap for a
@@ -264,7 +264,7 @@ quiz answers werent random + material is teacher-only now
   paintHeader/setStatus write every [data-thread-title]/[data-status-dot] match
   instead of one id, so both headers stay in step. login does the same for its
   status, the dark bar keeps its copy for desktop
-- the mobile header traded the "Chronos." wordmark for the thread title — the
+- the mobile header traded the "Docent." wordmark for the thread title — the
   wordmark is right there in the drawer
 - keyboard: visualViewport.resize keeps #messages pinned and #input scrolls into
   view on focus, but only when the thread was already at the bottom
@@ -340,7 +340,7 @@ quiz answers werent random + material is teacher-only now
   needs AGP >= 8.6 and AGP 8.7 needs gradle >= 8.9
 - the host lives in exactly one place, a -PtwaHost gradle property, feeding the
   launch url, the intent filter and the asset statement together so they cant
-  drift. default is chronos-not-deployed-yet.invalid — .invalid is rfc 2606
+  drift. default is docent-not-deployed-yet.invalid — .invalid is rfc 2606
   reserved and can never resolve, so a build that forgot to set it fails loudly
   instead of shipping something that looks plausible. pointing it at the real
   site is a workflow input, no commit needed
@@ -375,7 +375,7 @@ quiz answers werent random + material is teacher-only now
 - second run green. the apk is real, not just a green tick: downloaded it and
   checked it's a signed android package (AndroidManifest.xml, classes.dex,
   resources.arsc, APK Signing Block), that its sha256 matches the digest github
-  recorded, that the package id is com.chronos.tutor, and that -PtwaHost reached
+  recorded, that the package id is com.docent.tutor, and that -PtwaHost reached
   BOTH the manifest intent filter and the launch url in resources.arsc — which
   is the bit that proves re-pointing it at the real host will actually work
 - 573 KB, at releases/tag/android-v2
@@ -389,7 +389,7 @@ quiz answers werent random + material is teacher-only now
   threw before the app ever drew a window. classic "doesnt even open"
 - the splash has its own raster now, drawable-<density>/splash_icon.png at five
   densities. nothing references a mipmap from a <bitmap> any more
-- chronos is live at chronos.tevproject.com so thats the default host now in
+- docent is live at chronos.tevproject.com so thats the default host now in
   gradle.properties, app/build.gradle and the workflow input. the .invalid
   placeholder is gone
 - build 3 verified: 5 splash rasters present, chronos.tevproject.com in both the

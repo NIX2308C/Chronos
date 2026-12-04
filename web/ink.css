@@ -1,5 +1,5 @@
 /* ============================================================
-   Chronos "ink" — the component layer every page shares.
+   Docent "ink" — the component layer every page shares.
 
    Loaded last, so it is the final word on anything it names. Colour,
    shape and motion tokens live in theme.css; this file only composes
@@ -624,7 +624,7 @@ html.dark .dropzone-ico { color: var(--accent); }
 .probe-src div { font-size: 12.5px; line-height: 1.7; color: var(--sub); }
 .probe-gap { margin: 12px 0 0; font-size: 13px; color: var(--warn); }
 .probe-thinking { display: flex; align-items: center; gap: 10px; color: var(--sub); font-size: 14px; }
-.chronos-view-reveal [data-transition-content] { animation: ink-bleed .3s var(--ease) both; }
+.docent-view-reveal [data-transition-content] { animation: ink-bleed .3s var(--ease) both; }
 
 /* ---------- dialogs & tab bar ---------- */
 .ink-scrim { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 16px;

@@ -1,5 +1,5 @@
 /* ============================================================
-   Chronos navigation and loading.
+   Docent navigation and loading.
 
    Page changes crossfade natively (Chromium; other browsers simply
    cut). Keep this a render-blocking <link> in <head> so the opt-in
@@ -14,8 +14,8 @@
 }
 
 /* Views that swap content in place (chats, courses, ranges). */
-.chronos-view-host { position: relative; }
-.chronos-view-loading {
+.docent-view-host { position: relative; }
+.docent-view-loading {
   position: absolute;
   top: 0;
   left: 0;
@@ -25,23 +25,23 @@
   overflow: hidden;
   pointer-events: none;
 }
-.chronos-view-loading[hidden] { display: none; }
-.chronos-view-loading { border-radius: 2px; }
-.chronos-view-loading::before {
+.docent-view-loading[hidden] { display: none; }
+.docent-view-loading { border-radius: 2px; }
+.docent-view-loading::before {
   content: "";
   position: absolute;
   inset: 0 auto 0 0;
   width: 38%;
   background: var(--accent);
-  animation: chronos-view-slide 1s ease-in-out infinite;
+  animation: docent-view-slide 1s ease-in-out infinite;
 }
-@keyframes chronos-view-slide {
+@keyframes docent-view-slide {
   from { transform: translateX(-100%); }
   to { transform: translateX(270%); }
 }
-.chronos-view-reveal [data-transition-content] { animation: ink-bleed .3s var(--ease) both; }
+.docent-view-reveal [data-transition-content] { animation: ink-bleed .3s var(--ease) both; }
 
-.chronos-sr {
+.docent-sr {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -52,6 +52,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
-  .chronos-view-loading::before { animation: none; width: 100%; opacity: .5; }
-  .chronos-view-reveal [data-transition-content] { animation: none; }
+  .docent-view-loading::before { animation: none; width: 100%; opacity: .5; }
+  .docent-view-reveal [data-transition-content] { animation: none; }
 }

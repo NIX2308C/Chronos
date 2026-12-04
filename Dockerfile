@@ -18,8 +18,8 @@ COPY . .
 # Don't run the app as root. Nothing requires it, but a container that
 # never needs root shouldn't have it — it turns "attacker gets code execution"
 # into a meaningfully smaller problem.
-RUN useradd --create-home --uid 10001 chronos && chown -R chronos:chronos /app
-USER chronos
+RUN useradd --create-home --uid 10001 docent && chown -R docent:docent /app
+USER docent
 
 # $PORT defaults to 8080; waitress must bind 0.0.0.0.
 ENV PORT=8080

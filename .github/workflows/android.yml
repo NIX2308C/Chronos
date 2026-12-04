@@ -1,4 +1,4 @@
-# Builds the native Chronos Android app and publishes the APK as a GitHub
+# Builds the native Docent Android app and publishes the APK as a GitHub
 # Release asset. (Through build 6 this built a Trusted Web Activity; that
 # project is preserved on the `twa-legacy` branch, which carries its own copy
 # of this workflow and can still be built from the Actions tab.)
@@ -84,7 +84,7 @@ jobs:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
           set -euo pipefail
-          KS="$RUNNER_TEMP/chronos.jks"
+          KS="$RUNNER_TEMP/docent.jks"
           # Strip whitespace first: pasting a few thousand base64 characters into
           # a browser field is exactly where stray newlines come from, and they
           # would otherwise fail the decode for a reason nobody can see.
@@ -101,7 +101,7 @@ jobs:
             feed|3082) echo "Keystore looks valid ($(stat -c%s "$KS") bytes)." ;;
             *) echo "::error::Decoded file is not a keystore (starts $MAGIC). The secret is probably truncated."; exit 1 ;;
           esac
-          echo "CHRONOS_KEYSTORE_PATH=$KS" >> "$GITHUB_ENV"
+          echo "DOCENT_KEYSTORE_PATH=$KS" >> "$GITHUB_ENV"
 
       # Cheap, and it is what catches a regression in the ported logic before an
       # APK anyone can install exists.
@@ -154,9 +154,9 @@ jobs:
       - name: Build APK
         working-directory: android
         env:
-          CHRONOS_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          CHRONOS_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          CHRONOS_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          DOCENT_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          DOCENT_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          DOCENT_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           # Not a secret — it ships inside every APK — but it is
           # environment-specific. Falls back to gradle.properties when unset.
           FB_APP_ID: ${{ vars.FIREBASE_ANDROID_APP_ID }}
@@ -164,7 +164,7 @@ jobs:
           # Only pass -PfbAppId when the variable is actually set. Passing it
           # empty OVERRIDES the value committed in gradle.properties, which
           # silently shipped a build that could never authenticate.
-          ARGS="-PchronosHost=${{ steps.cfg.outputs.host }}"
+          ARGS="-PdocentHost=${{ steps.cfg.outputs.host }}"
           if [ -n "$FB_APP_ID" ]; then ARGS="$ARGS -PfbAppId=$FB_APP_ID"; fi
           echo "gradle args: $ARGS"
           if [ "${{ steps.sign.outputs.mode }}" = "release" ]; then
@@ -180,7 +180,7 @@ jobs:
           MODE="${{ steps.sign.outputs.mode }}"
           SRC="android/app/build/outputs/apk/$MODE/app-$MODE.apk"
           test -s "$SRC" || { echo "::error::no APK produced at $SRC"; exit 1; }
-          OUT="chronos-${{ steps.cfg.outputs.slug }}-$MODE.apk"
+          OUT="docent-${{ steps.cfg.outputs.slug }}-$MODE.apk"
           cp "$SRC" "$OUT"
           echo "path=$OUT" >> "$GITHUB_OUTPUT"
           ls -l "$OUT"
@@ -211,7 +211,7 @@ jobs:
           TAG="android-v${{ github.run_number }}"
           gh release create "$TAG" "${{ steps.apk.outputs.path }}" \
             --target "${{ github.sha }}" \
-            --title "Chronos Android (${{ steps.sign.outputs.mode }}) — build ${{ github.run_number }}" \
+            --title "Docent Android (${{ steps.sign.outputs.mode }}) — build ${{ github.run_number }}" \
             --prerelease \
             --notes "Native Android app built from \`android/\`, **${{ steps.sign.outputs.mode }}**-signed.
 

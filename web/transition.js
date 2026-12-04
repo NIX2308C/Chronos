@@ -1,8 +1,8 @@
 /* ============================================================
-   Chronos navigation and view loading. Styles live in transition.css.
+   Docent navigation and view loading. Styles live in transition.css.
 
    Page changes are plain navigations; the browser crossfades them
-   (see @view-transition in transition.css). ChronosNav.go() stays the
+   (see @view-transition in transition.css). DocentNav.go() stays the
    single place script navigations go through, so callers don't care.
 
    createViewTransition() keeps a view mounted while its replacement is
@@ -26,8 +26,8 @@
   // Warm up internal destinations while the pointer is heading for them.
   function prefetch(e) {
     var a = e.target.closest ? e.target.closest("a[href]") : null;
-    if (!isInternalPage(a) || a.dataset.chronosPrefetched) return;
-    a.dataset.chronosPrefetched = "1";
+    if (!isInternalPage(a) || a.dataset.docentPrefetched) return;
+    a.dataset.docentPrefetched = "1";
     var link = document.createElement("link");
     link.rel = "prefetch";
     link.href = a.href;
@@ -45,12 +45,12 @@
     var timer = null;
     var revealTimer = null;
     var indicator = document.createElement("div");
-    indicator.className = "chronos-view-loading";
+    indicator.className = "docent-view-loading";
     indicator.setAttribute("role", "status");
     indicator.setAttribute("aria-live", "polite");
     indicator.hidden = true;
-    indicator.innerHTML = '<span class="chronos-sr"></span>';
-    container.classList.add("chronos-view-host");
+    indicator.innerHTML = '<span class="docent-sr"></span>';
+    container.classList.add("docent-view-host");
     container.appendChild(indicator);
 
     function clear() {
@@ -59,13 +59,13 @@
       container.removeAttribute("aria-busy");
     }
 
-    function cancel() { sequence++; clear(); container.classList.remove("chronos-view-reveal"); }
+    function cancel() { sequence++; clear(); container.classList.remove("docent-view-reveal"); }
 
     async function show(prepare, commit, options) {
       var current = ++sequence;
       clear();
       clearTimeout(revealTimer);
-      container.classList.remove("chronos-view-reveal");
+      container.classList.remove("docent-view-reveal");
       options = options || {};
       if (options.instant) {
         commit(prepare());
@@ -81,8 +81,8 @@
         if (current !== sequence) return false;
         clear();
         commit(data);
-        container.classList.add("chronos-view-reveal");
-        revealTimer = setTimeout(function () { container.classList.remove("chronos-view-reveal"); }, 160);
+        container.classList.add("docent-view-reveal");
+        revealTimer = setTimeout(function () { container.classList.remove("docent-view-reveal"); }, 160);
         return true;
       } catch (error) {
         if (current === sequence) {
@@ -96,6 +96,6 @@
     return { show: show, cancel: cancel };
   }
 
-  window.ChronosNav = { go: go, createViewTransition: createViewTransition };
-  window.ChronosWipe = window.ChronosNav; // older call sites
+  window.DocentNav = { go: go, createViewTransition: createViewTransition };
+  window.DocentWipe = window.DocentNav; // older call sites
 })();

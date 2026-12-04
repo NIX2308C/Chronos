@@ -4,8 +4,8 @@
 // inline <head> snippets apply both before first paint; this file keeps them
 // current and wires the toggles.
 (function () {
-  var KEY = "chronos-theme";
-  var UI_KEY = "chronos-ui";
+  var KEY = "docent-theme";
+  var UI_KEY = "docent-ui";
   var dark = matchMedia("(prefers-color-scheme: dark)");
 
   function stored() {
@@ -73,7 +73,7 @@
     });
   });
 
-  window.ChronosTheme = {
+  window.DocentTheme = {
     setTheme: setTheme, toggleTheme: toggleTheme,
     current: resolved, stored: stored, ui: ui, setUi: setUi,
   };

@@ -2,18 +2,18 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <script>try{var d=document.documentElement,t=localStorage.getItem('chronos-theme');if(t==='dark'||(t==='system'&&matchMedia('(prefers-color-scheme: dark)').matches))d.classList.add('dark')}catch(_){}</script>
-<title>Chronos | Status</title>
+<title>Docent | Status</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Schibsted+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link href="theme.css?v=ink2" rel="stylesheet"><link href="mobile.css?v=ink2" rel="stylesheet"><link href="ink.css?v=ink8" rel="stylesheet">
 <link href="icons/favicon.ico" rel="icon" sizes="16x16 32x32 48x48">
 <script src="maintenance.js" defer></script>
 </head><body class="status-page"><main class="wrap">
-<header><a class="brand" href="/login"><svg class="brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 3h13M5.5 21h13"/><path d="M7.5 3v2.6c0 2.3 4.5 4 4.5 6.4s-4.5 4.1-4.5 6.4V21M16.5 3v2.6c0 2.3-4.5 4-4.5 6.4s4.5 4.1 4.5 6.4V21"/><path d="M9.6 19.2 12 17l2.4 2.2z" fill="currentColor" stroke="none"/></svg><span class="brand-word">Chronos.</span></a><a class="login" href="/login">Sign in</a></header>
-<h1>System status</h1><p id="message">Checking the services that keep Chronos running.</p>
+<header><a class="brand" href="/login"><svg class="brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 3h13M5.5 21h13"/><path d="M7.5 3v2.6c0 2.3 4.5 4 4.5 6.4s-4.5 4.1-4.5 6.4V21M16.5 3v2.6c0 2.3-4.5 4-4.5 6.4s4.5 4.1 4.5 6.4V21"/><path d="M9.6 19.2 12 17l2.4 2.2z" fill="currentColor" stroke="none"/></svg><span class="brand-word">Docent.</span></a><a class="login" href="/login">Sign in</a></header>
+<h1>System status</h1><p id="message">Checking the services that keep Docent running.</p>
 <div class="summary"><i class="dot" id="overallDot"></i><span id="overall">Checking status</span><span class="muted" id="checked"></span></div>
 <section class="grid" aria-live="polite" aria-label="Service status">
-  <article class="card checking" data-service="chronos"><div class="name">Chronos</div><div class="state">Checking</div></article>
+  <article class="card checking" data-service="chronos"><div class="name">Docent</div><div class="state">Checking</div></article>
   <article class="card checking" data-service="ai"><div class="name">AI service</div><div class="state">Checking</div></article>
   <article class="card checking" data-service="data"><div class="name">Learning data</div><div class="state">Checking</div></article>
   <article class="card checking" data-service="materials"><div class="name">Course materials</div><div class="state">Checking</div></article>
@@ -22,7 +22,7 @@
 <script>
 (()=>{let timer;
 const stamp=v=>v?new Date(v).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):'';
-function paintPublic(data){const degraded=data.status==='degraded';document.querySelector('#overall').textContent=degraded?'Some services are degraded':'All services are operational';document.querySelector('#overallDot').style.background=degraded?'var(--bad)':'var(--good)';document.querySelector('#message').textContent=degraded?'Chronos may be slower or unavailable for some requests. We are checking it.':'Chronos is operating normally.';document.querySelector('#checked').textContent=data.checked_at?'Checked '+stamp(data.checked_at):'';Object.entries(data.services||{}).forEach(([key,state])=>{const c=document.querySelector('[data-service="'+key+'"]');if(!c)return;c.className='card '+state;c.querySelector('.state').textContent=state==='operational'?'Operational':state==='degraded'?'Degraded':'Checking'})}
+function paintPublic(data){const degraded=data.status==='degraded';document.querySelector('#overall').textContent=degraded?'Some services are degraded':'All services are operational';document.querySelector('#overallDot').style.background=degraded?'var(--bad)':'var(--good)';document.querySelector('#message').textContent=degraded?'Docent may be slower or unavailable for some requests. We are checking it.':'Docent is operating normally.';document.querySelector('#checked').textContent=data.checked_at?'Checked '+stamp(data.checked_at):'';Object.entries(data.services||{}).forEach(([key,state])=>{const c=document.querySelector('[data-service="'+key+'"]');if(!c)return;c.className='card '+state;c.querySelector('.state').textContent=state==='operational'?'Operational':state==='degraded'?'Degraded':'Checking'})}
 async function refreshPublic(){try{const r=await fetch('/status/public',{cache:'no-store'});if(!r.ok)throw 0;paintPublic(await r.json())}catch(_){paintPublic({status:'degraded',services:{chronos:'degraded',ai:'checking',data:'checking',materials:'checking'}})}}
 async function refresh(){if(document.hidden)return;await refreshPublic();clearTimeout(timer);timer=setTimeout(refresh,30000)}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});refresh();})();

@@ -353,7 +353,7 @@ def test_outline_cleanup_and_document_delete_validation():
 def test_behaviour_rules_follow_settings():
     base = A.course_settings()
     default = A.build_system_instruction("m", settings=base)
-    assert default.startswith("You are Chronos"), default[:80]
+    assert default.startswith("You are Docent"), default[:80]
     assert A.HINT_RULES["progressive"] in default
     assert "Don't give final answers" in default and "No tables or LaTeX" in default
     for level in ("light", "strong"):

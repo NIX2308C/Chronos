@@ -250,7 +250,7 @@ private fun LazyListScope.rulesTab(vm: TeacherViewModel, state: TeacherUiState) 
                 s.groundedOnly) { set(s.copy(groundedOnly = it)) }
             if (!s.groundedOnly) {
                 Text(
-                    "Chronos may now use general knowledge and will label it as outside the course material.",
+                    "Docent may now use general knowledge and will label it as outside the course material.",
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.fillMaxWidth().background(LocalChronosColors.current.raised).padding(10.dp),
                 )

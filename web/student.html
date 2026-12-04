@@ -3,7 +3,7 @@
 <meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1.0, viewport-fit=cover" name="viewport"/>
 <script>try{var d=document.documentElement,t=localStorage.getItem("chronos-theme"),u=JSON.parse(localStorage.getItem("chronos-ui")||"{}");if(t==="dark"||(t==="system"&&matchMedia("(prefers-color-scheme: dark)").matches))d.classList.add("dark");if(u.motion==="reduce")d.dataset.motion="reduce";if(u.text==="large")d.dataset.text="large";}catch(e){}</script>
-<title>Chronos | Tutor</title>
+<title>Docent | Tutor</title>
 <link href="https://www.gstatic.com" rel="preconnect" crossorigin/>
 <!-- Icons block rather than swap, so a slow font never shows its ligature names as text. -->
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&amp;display=block" rel="stylesheet"/>
@@ -372,9 +372,9 @@
 <!-- Sidebar: the same shell as the teacher pages. Below 900px it is the
      drawer (mobile.css), since course, history and sign-out all live here. -->
 <nav id="sideNav" class="side" data-drawer="sm" aria-label="Course and conversations">
-<a class="brand" href="/student" aria-label="Chronos home">
+<a class="brand" href="/student" aria-label="Docent home">
 <svg class="brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 3h13M5.5 21h13"/><path d="M7.5 3v2.6c0 2.3 4.5 4 4.5 6.4s-4.5 4.1-4.5 6.4V21M16.5 3v2.6c0 2.3-4.5 4-4.5 6.4s4.5 4.1 4.5 6.4V21"/><path d="M9.6 19.2 12 17l2.4 2.2z" fill="currentColor" stroke="none"/></svg>
-<span class="brand-word">Chronos.</span>
+<span class="brand-word">Docent.</span>
 </a>
 <!-- Course card: which course's tutor you're talking to -->
 <div class="course-card">
@@ -1306,7 +1306,7 @@
     player.onended=()=>{if(currentSound===player)currentSound=null;};
   }
 
-  const PHASE_ARIA={waiting:"Chronos is working",thinking:"Chronos is thinking",responding:"Chronos is writing",tool:"Chronos is building an activity"};
+  const PHASE_ARIA={waiting:"Docent is working",thinking:"Docent is thinking",responding:"Docent is writing",tool:"Docent is building an activity"};
   // The status glyph shared by the reply gutter and the activity placeholder. Every phase's
   // art is mounted at once; ink.css cross-fades them by data-phase.
   function buildStatusGlyph(phase,label){

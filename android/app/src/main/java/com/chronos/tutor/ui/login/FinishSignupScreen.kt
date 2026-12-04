@@ -69,7 +69,7 @@ fun FinishSignupScreen(
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "Your sign-up did not quite complete. Pick how you use Chronos and it is done.",
+                text = "Your sign-up did not quite complete. Pick how you use Docent and it is done.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = extras.muted,
                 textAlign = TextAlign.Center,

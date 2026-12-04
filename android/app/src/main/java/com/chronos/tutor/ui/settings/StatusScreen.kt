@@ -16,7 +16,7 @@ import com.chronos.tutor.ui.theme.LocalChronosColors
 
 /** Service keys from /status/public, labelled as web/status.html does. */
 private val SERVICE_LABELS = mapOf(
-    "chronos" to "Chronos", "ai" to "AI service", "data" to "Learning data", "materials" to "Course materials",
+    "chronos" to "Docent", "ai" to "AI service", "data" to "Learning data", "materials" to "Course materials",
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -57,8 +57,8 @@ fun StatusScreen(vm: SettingsViewModel, onBack: () -> Unit) {
                 )
             }
             Text(
-                if (s.overall == "degraded") "Chronos may be slower or unavailable for some requests. We are checking it."
-                else "Chronos is operating normally.",
+                if (s.overall == "degraded") "Docent may be slower or unavailable for some requests. We are checking it."
+                else "Docent is operating normally.",
                 color = extras.muted, style = MaterialTheme.typography.bodyMedium,
             )
             s.services.forEach { (key, state) ->

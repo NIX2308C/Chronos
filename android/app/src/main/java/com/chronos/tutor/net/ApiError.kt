@@ -15,7 +15,7 @@ sealed class ApiError(val userMessage: String) : IOException(userMessage) {
 
     /** No network, DNS failure, connection refused. */
     class Offline(val cause_: Throwable? = null) :
-        ApiError("Can't reach Chronos. Check your connection and try again.")
+        ApiError("Can't reach Docent. Check your connection and try again.")
 
     /** 401 — token missing, expired or rejected. */
     class Unauthorized(val serverMessage: String? = null) :
@@ -51,7 +51,7 @@ sealed class ApiError(val userMessage: String) : IOException(userMessage) {
 
     /** The response wasn't the JSON we expected. */
     class Malformed(val detail: String) :
-        ApiError("Chronos sent something unexpected. Please try again.")
+        ApiError("Docent sent something unexpected. Please try again.")
 }
 
 /**

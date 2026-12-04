@@ -171,7 +171,7 @@ fun LoginScreen(
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = "Ask whoever set up Chronos for your school.",
+                            text = "Ask whoever set up Docent for your school.",
                             style = MaterialTheme.typography.labelSmall,
                             color = extras.muted,
                         )

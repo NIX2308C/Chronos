@@ -1568,8 +1568,8 @@ def render_source(number, source):
 # never count as a gap in the course material.
 _SMALL_TALK_RE = re.compile(
     r"(?:(?:hi|hello|hey|howdy|yo|hiya|sup|good\s+(?:morning|afternoon|evening))"
-    r"(?:\s+(?:there|again|everyone|all|chronos|tutor))?"
-    r"|(?:thanks|thank\s+you|thx|ty|cheers)(?:\s+(?:so\s+much|a\s+lot|again|chronos|tutor))?"
+    r"(?:\s+(?:there|again|everyone|all|chronos|docent|tutor))?"
+    r"|(?:thanks|thank\s+you|thx|ty|cheers)(?:\s+(?:so\s+much|a\s+lot|again|chronos|docent|tutor))?"
     r"|ok|okay|got\s+it|cool|great|nice|bye|goodbye|see\s+you|"
     r"how\s+are\s+you(?:\s+(?:today|doing))?|who\s+are\s+you|what\s+are\s+you|"
     r"what\s+can\s+you\s+do|what\s+do\s+you\s+do|how\s+does\s+this\s+work)"

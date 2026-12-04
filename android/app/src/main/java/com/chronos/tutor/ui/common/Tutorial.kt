@@ -22,7 +22,7 @@ val STUDENT_TOUR = listOf(
 )
 val MATERIAL_TOUR = listOf(
     TourStep("add", "Make a course", "Create one, then share its join code (in the menu) with your students."),
-    TourStep("description", "Add material", "Upload PDFs, Word docs or notes. Chronos reads them and builds an outline of what the course covers."),
+    TourStep("description", "Add material", "Upload PDFs, Word docs or notes. Docent reads them and builds an outline of what the course covers."),
     TourStep("gavel", "Set the rules", "Base rules and your own rules shape every answer. Changes save as you make them."),
 )
 val STATS_TOUR = listOf(

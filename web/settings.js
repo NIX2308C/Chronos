@@ -126,7 +126,7 @@
     var pane = h("div");
     pane.appendChild(row("Signed in as", "", h("div", { class: "cs-kv", text: (me && me.email) || "" })));
     pane.appendChild(row("Role", "", h("div", { class: "cs-kv", text: (me && me.role) || "" })));
-    pane.appendChild(row("System status", "See the current availability of Chronos services.", h("a", {
+    pane.appendChild(row("System status", "See the current availability of Docent services.", h("a", {
       class: "cs-btn", href: "/status", text: "View status"
     })));
     if (opts.onReplayTour) {

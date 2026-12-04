@@ -1,4 +1,4 @@
-// Docent "ink" UI helpers shared by every page: toasts, confirm/prompt
+// Chronos "ink" UI helpers shared by every page: toasts, confirm/prompt
 // dialogs (replacing the native ones), and the teacher bottom tab bar.
 (function () {
   "use strict";
@@ -15,7 +15,7 @@
     }
     return h;
   }
-  window.docentToast = function (msg, kind) {
+  window.chronosToast = function (msg, kind) {
     var t = document.createElement("div");
     t.className = "ink-toast" + (kind === "err" || kind === false ? " err" : "");
     t.textContent = msg;
@@ -89,12 +89,12 @@
     });
   }
   // confirm("Title\n\nbody") → first line is the title, the rest the body.
-  window.docentConfirm = function (message, opts) {
+  window.chronosConfirm = function (message, opts) {
     var parts = String(message).split("\n\n");
     return dialog({ title: parts[0], body: parts.slice(1).join("\n\n"), danger: !opts || opts.danger !== false,
       ok: (opts && opts.ok) || "Delete" });
   };
-  window.docentPrompt = function (message, placeholder) {
+  window.chronosPrompt = function (message, placeholder) {
     return dialog({ title: message, input: true, placeholder: placeholder, ok: "Create" });
   };
 

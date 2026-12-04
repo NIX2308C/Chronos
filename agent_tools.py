@@ -127,7 +127,7 @@ def calculate(expression):
 
 # ---------- web search (best effort) ----------
 
-_UA = {"User-Agent": "Mozilla/5.0 (compatible; Docent/1.0)"}
+_UA = {"User-Agent": "Mozilla/5.0 (compatible; Chronos/1.0)"}
 
 
 def _strip(fragment):

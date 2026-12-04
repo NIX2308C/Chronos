@@ -1,4 +1,4 @@
-/* Docent settings panel. Self-contained: it carries its own tokens so it looks
+/* Chronos settings panel. Self-contained: it carries its own tokens so it looks
    the same on every page, whatever that page calls its colours. */
 .cs-root {
   --cs-bg: var(--field); --cs-ink: var(--ink); --cs-sub: var(--sub); --cs-edge: var(--rule);

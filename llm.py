@@ -1,4 +1,4 @@
-"""One seam between Docent and the model that generates its text and embeddings.
+"""One seam between Chronos and the model that generates its text and embeddings.
 
 Chat goes to one of two backends (LLM_PROVIDER), server side only: the keys never
 reach browser or Android code.
@@ -14,7 +14,7 @@ reach browser or Android code.
     OPENROUTER_MODEL    comma-separated models tried in order (default free NVIDIA Nemotron slugs); also the automatic
                         fallback when Gemini hits its caps or errors (LLM_FALLBACK=0 disables)
   Either way, HTTP 429 from the provider also raises QuotaExceeded.
-    EMBED_BASE_URL      embeddings server (default https://docent-embed.tevproject.com/v1),
+    EMBED_BASE_URL      embeddings server (default https://chronos-embed.tevproject.com/v1),
                         authenticated with LLM_API_KEY. EmbeddingGemma 300M, 768-d, L2-normalized.
     LLM_TIMEOUT_S  read timeout, at least 120
 
@@ -58,7 +58,7 @@ load_dotenv()
 logger = logging.getLogger(__name__)
 
 BASE_URL = os.getenv("LLM_BASE_URL", "https://openrouter.ai/api/v1").strip().rstrip("/")
-# Chat (OpenRouter) and embeddings (docent-embed) are separate services with separate keys.
+# Chat (OpenRouter) and embeddings (chronos-embed) are separate services with separate keys.
 CHAT_API_KEY = os.getenv("OPENROUTER_API_KEY", "").strip()
 API_KEY = os.getenv("LLM_API_KEY", "").strip()      # embedding server
 # Cloudflare drops a request with no data for ~100 s, so replies are streamed; the
@@ -75,7 +75,7 @@ GEMINI_BASE_URL = os.getenv("GEMINI_BASE_URL",
                             "https://generativelanguage.googleapis.com/v1beta").strip().rstrip("/")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
 # Free-tier guard. Google's free tier has per-project limits per model (requests a minute and a
-# day, reset at midnight Pacific). These caps stop Docent before it reaches them and tell the
+# day, reset at midnight Pacific). These caps stop Chronos before it reaches them and tell the
 # student the tutor is busy, instead of sending requests that would fail. They are counted per
 # server process, so with several server processes each gets its own budget. They are a
 # backstop: the guarantee of never paying is a Google project with no billing account. 0 = no cap.
@@ -95,7 +95,7 @@ OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "nvidia/nemotron-3.5-super-vl:f
                              "nvidia/nemotron-3-nano-30b-a3b:free").strip()
 OPENROUTER_MODELS = [m.strip() for m in OPENROUTER_MODEL.split(",") if m.strip()]
 FALLBACK = os.getenv("LLM_FALLBACK", "1").strip().lower() not in ("0", "off", "false", "no")
-EMBED_BASE_URL = os.getenv("EMBED_BASE_URL", "https://docent-embed.tevproject.com/v1").strip().rstrip("/")
+EMBED_BASE_URL = os.getenv("EMBED_BASE_URL", "https://chronos-embed.tevproject.com/v1").strip().rstrip("/")
 # Used only if GET /models on the embedding server cannot be read; normally the id it returns wins.
 EMBED_MODEL = "embeddinggemma"
 # Pins the name recorded for the index. The server reports whatever it was launched with (a file
@@ -129,7 +129,7 @@ PROMPT_TOKENS = int(os.getenv("LLM_PROMPT_TOKENS", "150000"))
 MESSAGE_OVERHEAD_TOKENS = 50      # chat-template overhead per message
 
 # Cloudflare rejects urllib's default "Python-urllib/x.y" agent with a 403 (error 1010).
-USER_AGENT = "Docent/1.0"
+USER_AGENT = "Chronos/1.0"
 
 TOOL_MARKER = "TOOL_CALL"
 THOUGHT_OPEN, THOUGHT_CLOSE = "<|channel>", "<channel|>"
@@ -229,7 +229,7 @@ def _tool_instructions(tools):
 
 
 def _messages(contents, system, tools=None):
-    """Docent turns -> OpenAI chat messages, trimmed to fit the context window."""
+    """Chronos turns -> OpenAI chat messages, trimmed to fit the context window."""
     system = "\n\n".join(s for s in (system, _tool_instructions(tools) if tools else None) if s)
     head = [{"role": "system", "content": system}] if system else []
     if isinstance(contents, str):
@@ -263,7 +263,7 @@ def _body(model, contents, system, tools, temperature, json_schema, stream, max_
         if json_schema:
             # A schema constrains decoding itself, which a prompt instruction cannot.
             body["response_format"] = {"type": "json_schema", "json_schema": {
-                "name": "docent_output", "schema": json_schema}}
+                "name": "chronos_output", "schema": json_schema}}
         else:
             body["response_format"] = {"type": "json_object"}
     if stream:

@@ -1,4 +1,4 @@
-> **Superseded.** Gemini and the Ollama-native path were removed; Docent now uses a single OpenAI-compatible endpoint (including Ollama's `/v1`). See README "Connecting a model". Kept for history.
+> **Superseded.** Gemini and the Ollama-native path were removed; Chronos now uses a single OpenAI-compatible endpoint (including Ollama's `/v1`). See README "Connecting a model". Kept for history.
 
 # Moving the tutor onto a local model (Ollama)
 
@@ -25,7 +25,7 @@ So generation moves and retrieval does not, which means a Gemini key is still
 required after this work. It reduces the Gemini dependency; it does not remove it.
 
 **The model needs somewhere to run.** Ollama needs a resident process holding
-several gigabytes of weights, ideally on a GPU. The Docent container has no GPU
+several gigabytes of weights, ideally on a GPU. The Chronos container has no GPU
 and Cloud Run reclaims it between requests, so the model cannot live inside the
 app. This is the one piece of "keep everything" that isn't available, and Phase 0
 is about choosing how to pay for it.

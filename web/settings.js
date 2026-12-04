@@ -1,6 +1,6 @@
-/* Docent settings panel, shared by every app page.
+/* Chronos settings panel, shared by every app page.
  *
- *   DocentSettings.open({ tutor, onClearChats, onReplayTour })
+ *   ChronosSettings.open({ tutor, onClearChats, onReplayTour })
  *
  * Everything autosaves. Tutor preferences go to the server (they follow the
  * account); appearance lives on this device. Developer tools appear only for
@@ -41,7 +41,7 @@
     timer = setTimeout(async function () {
       var body = pending; pending = {};
       try {
-        var d = await Docent.apiJson("/me/preferences", { preferences: body });
+        var d = await Chronos.apiJson("/me/preferences", { preferences: body });
         prefs = d.preferences;
         flash("Saved");
       } catch (e) { flash((e && e.message) || "Couldn't save", true); }
@@ -108,7 +108,7 @@
   }
 
   function appearancePane() {
-    var pane = h("div"), T = window.DocentTheme, ui = T.ui();
+    var pane = h("div"), T = window.ChronosTheme, ui = T.ui();
     pane.appendChild(row("Theme", "", seg([["light", "Light"], ["dark", "Dark"], ["system", "System"]], T.stored(),
       function (v) { T.setTheme(v); flash("Saved"); })));
     pane.appendChild(row("Text size", "", seg([["normal", "Normal"], ["large", "Large"]], ui.text === "large" ? "large" : "normal",
@@ -126,7 +126,7 @@
     var pane = h("div");
     pane.appendChild(row("Signed in as", "", h("div", { class: "cs-kv", text: (me && me.email) || "" })));
     pane.appendChild(row("Role", "", h("div", { class: "cs-kv", text: (me && me.role) || "" })));
-    pane.appendChild(row("System status", "See the current availability of Docent services.", h("a", {
+    pane.appendChild(row("System status", "See the current availability of Chronos services.", h("a", {
       class: "cs-btn", href: "/status", text: "View status"
     })));
     if (opts.onReplayTour) {
@@ -136,7 +136,7 @@
     if (opts.onClearChats) {
       var clear = h("button", { type: "button", class: "cs-btn danger", text: "Delete all" });
       clear.addEventListener("click", async function () {
-        if (!(await docentConfirm("Delete every conversation in every course? This can't be undone."))) return;
+        if (!(await chronosConfirm("Delete every conversation in every course? This can't be undone."))) return;
         clear.disabled = true; flash("Deleting…");
         try { await opts.onClearChats(); flash("Deleted"); } catch (e) { flash("Couldn't delete everything", true); }
         clear.disabled = false;
@@ -145,33 +145,33 @@
     }
     pane.appendChild(row("Sign out", "", h("button", { type: "button", class: "cs-btn", text: "Sign out",
       onclick: async function () {
-        try { await Docent.logout(); } catch (e) {}
-        DocentNav.go("/login?role=" + ((me && me.role) === "teacher" ? "teacher" : "student"), true);
+        try { await Chronos.logout(); } catch (e) {}
+        ChronosNav.go("/login?role=" + ((me && me.role) === "teacher" ? "teacher" : "student"), true);
       } })));
     return pane;
   }
 
   function devPane() {
     var pane = h("div");
-    var dbg = localStorage.getItem("docent-debug") === "1";
+    var dbg = localStorage.getItem("chronos-debug") === "1";
     pane.appendChild(row("Debug mode", "Red-glow chat with timings, retrieval and prompt. Also in the ✦ menu.", toggle(dbg,
       function (v) {
-        try { localStorage.setItem("docent-debug", v ? "1" : "0"); } catch (e) {}
-        window.dispatchEvent(new CustomEvent("docent-debug", { detail: v }));
+        try { localStorage.setItem("chronos-debug", v ? "1" : "0"); } catch (e) {}
+        window.dispatchEvent(new CustomEvent("chronos-debug", { detail: v }));
         flash("Saved");
       }, "Debug mode")));
     var lag = h("select", { class: "cs-select", "aria-label": "Simulated latency" });
     [["0", "Off"], ["400", "+400 ms"], ["1500", "+1.5 s"], ["4000", "+4 s"]].forEach(function (o) {
       var opt = h("option", { value: o[0], text: o[1] });
-      if (o[0] === String(localStorage.getItem("docent-dev-lag") || "0")) opt.selected = true;
+      if (o[0] === String(localStorage.getItem("chronos-dev-lag") || "0")) opt.selected = true;
       lag.appendChild(opt);
     });
-    lag.addEventListener("change", function () { try { localStorage.setItem("docent-dev-lag", lag.value); } catch (e) {} flash("Saved"); });
+    lag.addEventListener("change", function () { try { localStorage.setItem("chronos-dev-lag", lag.value); } catch (e) {} flash("Saved"); });
     pane.appendChild(row("Simulate slow network", "Delays every API call.", lag));
     pane.appendChild(row("Clear local caches", "Session hint, cached role and auth config.", h("button", {
       type: "button", class: "cs-btn", text: "Clear", onclick: function () {
-        ["docent-hint", "docent-auth-config"].forEach(function (k) { localStorage.removeItem(k); });
-        try { sessionStorage.removeItem("docent-role"); } catch (e) {}
+        ["chronos-hint", "chronos-auth-config"].forEach(function (k) { localStorage.removeItem(k); });
+        try { sessionStorage.removeItem("chronos-role"); } catch (e) {}
         flash("Cleared");
       } })));
     var deployment = h("div", { class: "cs-pre", text: "Loading deployment status…", "aria-live": "polite" });
@@ -181,8 +181,8 @@
     pane.appendChild(deployment);
     loadDeployment(deployment);
     var info = {
-      uid: me && me.uid, role: me && me.role, api: Docent.BASE || "(same origin)",
-      hint: Docent.hint(), preferences: prefs, ui: window.DocentTheme.ui(),
+      uid: me && me.uid, role: me && me.role, api: Chronos.BASE || "(same origin)",
+      hint: Chronos.hint(), preferences: prefs, ui: window.ChronosTheme.ui(),
     };
     pane.appendChild(row("Session", "", h("pre", { class: "cs-pre", text: JSON.stringify(info, null, 2) }), true));
     return pane;
@@ -192,7 +192,7 @@
     clearTimeout(deploymentTimer);
     if (!box || !box.isConnected) return;
     if (manual) box.textContent = "Refreshing deployment status…";
-    Docent.apiFetch("/status/deployment", { cache: "no-store" }).then(function (res) {
+    Chronos.apiFetch("/status/deployment", { cache: "no-store" }).then(function (res) {
       if (!res.ok) throw new Error("unavailable");
       return res.json();
     }).then(function (data) {
@@ -238,10 +238,10 @@
     if (root) return;
     opts = options || {};
     lastFocus = document.activeElement;
-    try { me = await Docent.me(); } catch (e) { me = null; }
+    try { me = await Chronos.me(); } catch (e) { me = null; }
     if (opts.tutor) {
       try {
-        var d = await Docent.apiJson("/me/preferences", undefined, "GET");
+        var d = await Chronos.apiJson("/me/preferences", undefined, "GET");
         prefs = d.preferences; personalities = d.personalities;
       } catch (e) { opts.tutor = false; }
     }
@@ -276,5 +276,5 @@
     tabs.querySelector("button").focus();
   }
 
-  window.DocentSettings = { open: open, close: close };
+  window.ChronosSettings = { open: open, close: close };
 })();

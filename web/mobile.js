@@ -1,5 +1,5 @@
 /* ============================================================
-   Docent mobile nav — behaviour half. Styles live in mobile.css,
+   Chronos mobile nav — behaviour half. Styles live in mobile.css,
    which explains the two breakpoints and the visibility handling.
 
    Attribute-driven, the way theme.js finds [data-theme-toggle], so the
@@ -15,7 +15,7 @@
    Every page now switches at 900px (mobile.css and ink.css); the token
    is still read so a page could opt into its own width later.
 
-   Exposes window.DocentDrawer = {open, close, toggle, isOpen}.
+   Exposes window.ChronosDrawer = {open, close, toggle, isOpen}.
    ============================================================ */
 (function () {
   var OPEN = "drawer-open";
@@ -127,5 +127,5 @@
   syncInert();
   syncToggles();
 
-  window.DocentDrawer = { open: open, close: close, toggle: toggle, isOpen: isOpen };
+  window.ChronosDrawer = { open: open, close: close, toggle: toggle, isOpen: isOpen };
 })();

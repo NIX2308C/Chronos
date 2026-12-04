@@ -210,7 +210,7 @@ ROLE_CACHE_MAX = 5000                                          # bound the memor
 _role_cache = {}
 _role_lock = Lock()
 
-INDEX_NAME = "teacherdocenttwo"
+INDEX_NAME = "teacherchronostwo"
 EMBED_DIM = llm.EMBED_DIM
 # Budgets assume a hosted model with a large window (~3 chars a token): system+tool
 # rules ~1,800 tokens, student documents up to 6,500, retrieved chunks 4,000, history
@@ -315,7 +315,7 @@ def _status_timestamp(value=None):
 def _run_status_checks():
     """Run bounded, low-cost dependency checks. Errors stay in server logs only."""
     checks = {
-        "docent": lambda: True,
+        "chronos": lambda: True,
         # Lists models on the configured endpoint without generating any text.
         "ai": llm.health,
         "data": lambda: list(db.collection("Classes").limit(1).stream()),
@@ -345,7 +345,7 @@ def public_status_snapshot():
             services, checked_at = _status_cache["services"], _status_cache["checked_at"]
             if not services:
                 return {"status": "checking", "checked_at": None, "services": {
-                    key: "checking" for key in ("docent", "ai", "data", "materials")}}
+                    key: "checking" for key in ("chronos", "ai", "data", "materials")}}
         else:
             _status_cache["refreshing"] = True
             services = checked_at = None
@@ -1568,8 +1568,8 @@ def render_source(number, source):
 # never count as a gap in the course material.
 _SMALL_TALK_RE = re.compile(
     r"(?:(?:hi|hello|hey|howdy|yo|hiya|sup|good\s+(?:morning|afternoon|evening))"
-    r"(?:\s+(?:there|again|everyone|all|docent|tutor))?"
-    r"|(?:thanks|thank\s+you|thx|ty|cheers)(?:\s+(?:so\s+much|a\s+lot|again|docent|tutor))?"
+    r"(?:\s+(?:there|again|everyone|all|chronos|tutor))?"
+    r"|(?:thanks|thank\s+you|thx|ty|cheers)(?:\s+(?:so\s+much|a\s+lot|again|chronos|tutor))?"
     r"|ok|okay|got\s+it|cool|great|nice|bye|goodbye|see\s+you|"
     r"how\s+are\s+you(?:\s+(?:today|doing))?|who\s+are\s+you|what\s+are\s+you|"
     r"what\s+can\s+you\s+do|what\s+do\s+you\s+do|how\s+does\s+this\s+work)"
@@ -1661,7 +1661,7 @@ def explicit_tool_request(message, settings, history=None):
 def practice_activity_tool(settings):
     """The function declaration covering this course's enabled activities, or None.
 
-    This replaces a hidden <docent-tool> marker the model was asked to append to
+    This replaces a hidden <chronos-tool> marker the model was asked to append to
     its prose. A lightweight chat model forgets a formatting convention like that
     often enough that "quiz me" usually produced an ordinary answer instead, and
     the regex fallback that used to paper over it only ever recognised a handful

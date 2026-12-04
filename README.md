@@ -1,10 +1,10 @@
-# Docent
+# Chronos
 
 An AI tutor that answers students only from material the teacher provides. Teachers create **courses**, fill each with their own rules and course docs, and share a join code. Students join a course and ask questions, and the tutor responds using just that course's material. Answers stay on the curriculum instead of wandering off into whatever the model happens to know.
 
 ## How it works
 
-Teachers sign in, create one or more courses, and add course material to each (PDFs, Word docs, or text files). Each course is an isolated knowledge base: its material is embedded and stored in its own Pinecone **namespace**, so courses never bleed into each other. Custom teacher rules are stored as direct prompt policy instead of vectors. A student joins a course with its code, and when they ask something, Docent pulls the most relevant pieces of *that course's* knowledge and hands them to the model, which writes an answer grounded only in those pieces. Every exchange is saved per student, and teachers see per-course analytics.
+Teachers sign in, create one or more courses, and add course material to each (PDFs, Word docs, or text files). Each course is an isolated knowledge base: its material is embedded and stored in its own Pinecone **namespace**, so courses never bleed into each other. Custom teacher rules are stored as direct prompt policy instead of vectors. A student joins a course with its code, and when they ask something, Chronos pulls the most relevant pieces of *that course's* knowledge and hands them to the model, which writes an answer grounded only in those pieces. Every exchange is saved per student, and teachers see per-course analytics.
 
 ## Accounts and courses
 
@@ -25,7 +25,7 @@ Teachers sign in, create one or more courses, and add course material to each (P
 - Firebase Authentication (email/password) plus Firestore (users, courses in the legacy `Classes` collection, chat logs)
 - Static HTML pages styled with Tailwind (via CDN), with shared auth in `auth.js`
 
-The front-end is a small set of static pages that share one dark design: indigo accents, Space Grotesk and Outfit type, and the same Docent mark across every screen.
+The front-end is a small set of static pages that share one dark design: indigo accents, Space Grotesk and Outfit type, and the same Chronos mark across every screen.
 
 ## Repository layout
 
@@ -72,7 +72,7 @@ Add a `.env` file with your keys:
 TEACHER_SIGNUP_CODE=your-strong-code     # required: gates teacher registration; the app won't start without it
 GEMINI_API_KEY=...                        # Google AI Studio key; primary chat model, server side only
 OPENROUTER_API_KEY=...                    # OpenRouter key; fallback chat model, server side only
-LLM_API_KEY=...                           # required; embedding server (docent-embed), server side only
+LLM_API_KEY=...                           # required; embedding server (chronos-embed), server side only
 PINECONE_API_KEY=...
 FIREBASE_WEB_API_KEY=...                  # Firebase console > Project settings > Web app > apiKey
 FIREBASE_PROJECT_ID=your-project-id
@@ -87,7 +87,7 @@ Audit note: before the current separation, Pinecone contained teacher-entered ru
 
 - **Teacher course knowledge** is the only content embedded into Pinecone: teacher-uploaded document chunks use the course's namespace; retrieval sends at most the configured top matches and character budget to the model. Existing legacy typed-rule vectors are moved to custom policy and deleted from the namespace the next time a teacher opens that course.
 - **Student files** never touch Pinecone. Assignment and rubric text is stored under that student's Firestore account, scoped to one course and one conversation, and supplied only as non-authoritative review context until the student removes it or deletes the conversation. The kind a student picks is checked against the file: one cheap classification call on the first `STUDENT_DOC_CHECK_CHARS` (default 2,500) characters refuses anything that reads as teaching material rather than their own work or its marking criteria, so a textbook chapter cannot enter the course as an "assignment". It runs last, after the rate limit and the per-conversation cap, and a refusal stores nothing; if the call itself fails the upload is accepted, because a model outage must not stop a student attaching the essay they are being marked on.
-- **Current conversation** replays only the latest `HISTORY_TURNS` messages. Before older turns fall out, Docent maintains a bounded tutoring-state summary on the chat document. It tracks progress, confusion, learning gaps, open questions, and unfinished work, but is explicitly forbidden as a source of facts.
+- **Current conversation** replays only the latest `HISTORY_TURNS` messages. Before older turns fall out, Chronos maintains a bounded tutoring-state summary on the chat document. It tracks progress, confusion, learning gaps, open questions, and unfinished work, but is explicitly forbidden as a source of facts.
 - **Cross-conversation memory** is a bounded, course-scoped list of prior topics and explicit learning signals derived from chat metadata. It is never written to Pinecone.
 - **The student profile** is the other half of that memory: how a student writes
   and what they keep coming back to, so the tutor pitches its answers at them
@@ -188,9 +188,9 @@ Written down but not built:
 
 ## Connecting a model
 
-Docent sends chat and learning activities to one of two backends (`llm.py`): Google's
+Chronos sends chat and learning activities to one of two backends (`llm.py`): Google's
 Gemini API (used whenever `GEMINI_API_KEY` is set) or any OpenAI-compatible endpoint such as
-OpenRouter. Embeddings always go to `docent-embed`. To switch models or hosts, change
+OpenRouter. Embeddings always go to `chronos-embed`. To switch models or hosts, change
 environment variables only.
 
 | Variable | Default (placeholder) | Meaning |
@@ -204,7 +204,7 @@ environment variables only.
 | `LLM_API_KEY` | none (required) | Bearer token for the embedding server |
 | `OPENROUTER_MODEL` | free `nvidia/nemotron-3.5-super-vl`, `-3.5-lightning`, `-3-ultra-550b-a55b`, `-3-nano-30b-a3b` (`:free`) | Comma-separated OpenRouter models tried in order (a dead or rate-limited one moves to the next): primary with `LLM_PROVIDER=openrouter`, otherwise the automatic fallback |
 | `LLM_FALLBACK` | `1` | `0` stops Gemini failures/quota stops falling back to OpenRouter |
-| `EMBED_BASE_URL` | `https://docent-embed.tevproject.com/v1` | Embedding server (uses `LLM_API_KEY`) |
+| `EMBED_BASE_URL` | `https://chronos-embed.tevproject.com/v1` | Embedding server (uses `LLM_API_KEY`) |
 | `LLM_TIMEOUT_S` | `120` | Read timeout (never below 120) |
 | `LLM_PROMPT_TOKENS` | `32000` | Oldest turns are dropped past this estimated size |
 | `LLM_MAX_TOKENS` | `4096` | Reply limit; reasoning tokens count against it |
@@ -221,7 +221,7 @@ and frequency/presence penalties are not sent. Which model runs is decided only 
 **Staying free.** The only hard guarantee is that the Google Cloud project behind the key has
 **no billing account**: then Google can only refuse requests past the free limits, never charge.
 Check the project's tier and its real limits at aistudio.google.com (Usage / Rate limit). On top
-of that, Docent counts its own requests per model and stops at `GEMINI_RPM` a minute (a request
+of that, Chronos counts its own requests per model and stops at `GEMINI_RPM` a minute (a request
 waits up to 20 s for a slot) and `GEMINI_RPD` a day (reset at midnight Pacific). Past either cap,
 or on any HTTP 429 from the provider, `/chat` returns 503 `{"code": "model_busy"}` (a stream gets an
 `error` event) and `/tools/run` a 503, each with a student-facing "tutor is busy" message. The
@@ -250,13 +250,13 @@ The model reasons by default; a student can switch thinking off from the compose
 with it on, remembers that, and the menu shows "Thinking: always on".
 `OPENROUTER_API_KEY` is required and is only ever read on the server.
 
-### Running Docent and the embedding server together
+### Running Chronos and the embedding server together
 `docker-compose.yml` starts both on one machine: `docker compose up -d --build`. The embedding
 server (llama.cpp serving EmbeddingGemma 300M, `--alias embeddinggemma`) is only reachable from
-Docent at `http://embed:8080/v1`, so no Cloudflare tunnel is needed for it, and both services use
+Chronos at `http://embed:8080/v1`, so no Cloudflare tunnel is needed for it, and both services use
 `restart: unless-stopped`, so they come back after a crash or a reboot (Docker itself must start at
-boot). Docent waits for the embedding server's health check. `.env` needs `LLM_API_KEY` (any string;
-it is also the embedding server's `--api-key`), and `DOCENT_PORT` (default 8080) sets the host port.
+boot). Chronos waits for the embedding server's health check. `.env` needs `LLM_API_KEY` (any string;
+it is also the embedding server's `--api-key`), and `CHRONOS_PORT` (default 8080) sets the host port.
 Restart everything with `docker compose restart`, check on it with `docker compose ps` / `logs embed`.
 The model is downloaded once into a Docker volume. Embedding vectors must come from the same model
 as the Pinecone index (EmbeddingGemma, 768-d); if your index was built with a different quantization,
@@ -266,7 +266,7 @@ re-uploading material is not required, but a different *model* is.
 Set `EMBED_MODEL_ID=embeddinggemma` in `.env` so the index's recorded model name stays fixed however the
 embedding server is launched (otherwise a different `--alias` or model path makes the startup check refuse to run).
 Course material is embedded by EmbeddingGemma 300M on `EMBED_BASE_URL`
-(`https://docent-embed.tevproject.com/v1`, same `LLM_API_KEY`): 768-d,
+(`https://chronos-embed.tevproject.com/v1`, same `LLM_API_KEY`): 768-d,
 L2-normalized. The model id comes from `GET /v1/models`. Questions are sent as
 `task: search result | query: …` and chunks as `title: <file> | text: …`, at most 16
 inputs per request. At startup one test string is embedded and the vector length must
@@ -315,12 +315,12 @@ that supports them (Llama 3.1+, Qwen 2.5+, GPT-4-class).
 
 ## Deploying
 
-Docent runs from the `Dockerfile` in this repo, normally through `docker-compose.yml` together with its embedding server (see "Running Docent and the embedding server together"). The container serves with Waitress on `$PORT` (default 8080).
+Chronos runs from the `Dockerfile` in this repo, normally through `docker-compose.yml` together with its embedding server (see "Running Chronos and the embedding server together"). The container serves with Waitress on `$PORT` (default 8080).
 
 Configuration goes in `.env` next to `docker-compose.yml`, not in the repo:
 
 - **Secrets** — `TEACHER_SIGNUP_CODE`, `LLM_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `PINECONE_API_KEY`, `FIREBASE_CREDENTIALS_JSON` (the full contents of `firebase_credentials.json`). `.env` is git- and docker-ignored; keep it that way.
-- **Plain env vars** — `FLASK_DEBUG=0`, `TRUST_PROXY_HOPS=1` (set when exactly one proxy, such as a Cloudflare tunnel, sits in front of Docent, so the logs get real client IPs without letting anyone forge `X-Forwarded-For`), `ALLOWED_ORIGINS` set to your real front-end origin, and the `FIREBASE_*` web config values.
+- **Plain env vars** — `FLASK_DEBUG=0`, `TRUST_PROXY_HOPS=1` (set when exactly one proxy, such as a Cloudflare tunnel, sits in front of Chronos, so the logs get real client IPs without letting anyone forge `X-Forwarded-For`), `ALLOWED_ORIGINS` set to your real front-end origin, and the `FIREBASE_*` web config values.
 
 ### Status page deployment access
 
@@ -330,7 +330,7 @@ The Werkzeug debugger stays off unless you explicitly set `FLASK_DEBUG=1`. If `A
 
 **Firestore rules** live in `firestore.rules` and deny all client access (`allow read, write: if false`). That is deliberate and load-bearing: nothing in the browser talks to Firestore, so every read and write goes through `app.py` via the Admin SDK, which bypasses rules. Relaxing them to the usual `if request.auth != null` would let any signed-in student write their own `Users/{uid}.role` and make themselves a teacher, bypassing `TEACHER_SIGNUP_CODE` entirely. Deploy with `firebase deploy --only firestore:rules`.
 
-**A note on memory:** the Google, Pinecone, and Firebase SDKs are heavy. Just importing them eats a few hundred MB, so give the Docent container at least 512 MiB. To avoid blowing past that on big files, uploads are processed in batches: the document is read, chunked, embedded, and pushed to Pinecone a little at a time instead of all at once, so memory stays roughly flat no matter how large the file is. `MAX_UPLOAD_MB` also defaults to 10. If you're still hitting out-of-memory errors when adding documents, drop that number lower or raise the container's memory limit.
+**A note on memory:** the Google, Pinecone, and Firebase SDKs are heavy. Just importing them eats a few hundred MB, so give the Chronos container at least 512 MiB. To avoid blowing past that on big files, uploads are processed in batches: the document is read, chunked, embedded, and pushed to Pinecone a little at a time instead of all at once, so memory stays roughly flat no matter how large the file is. `MAX_UPLOAD_MB` also defaults to 10. If you're still hitting out-of-memory errors when adding documents, drop that number lower or raise the container's memory limit.
 
 Note that the rate limiter is per-process in-memory — it resets on a restart and isn't shared between processes. It's a courtesy throttle, not a hard guarantee; a real limit needs shared state or Cloud Armor.
 

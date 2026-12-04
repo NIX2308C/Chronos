@@ -6,8 +6,8 @@ plugins {
 }
 
 // One source of truth for the backend host, so BuildConfig.API_BASE and any
-// staging build can never drift. Overridden per build with -PdocentHost=<host>.
-val docentHost: String = (project.findProperty("docentHost") ?: "chronos.tevproject.com") as String
+// staging build can never drift. Overridden per build with -PchronosHost=<host>.
+val chronosHost: String = (project.findProperty("chronosHost") ?: "chronos.tevproject.com") as String
 
 // Firebase Auth needs only these three. There is deliberately no
 // google-services.json and no gms plugin: this app uses Firebase for
@@ -22,15 +22,15 @@ val fbAppId: String     = (project.findProperty("fbAppId")     ?: "") as String
 // GitHub Actions secret and exports these four vars. With any of them missing
 // the release config simply isn't created, and the build falls back to debug
 // rather than silently emitting an unsigned APK nobody can install.
-val ksPath    = System.getenv("DOCENT_KEYSTORE_PATH")
-val ksPass    = System.getenv("DOCENT_KEYSTORE_PASSWORD")
-val ksAlias   = System.getenv("DOCENT_KEY_ALIAS")
-val ksKeyPass = System.getenv("DOCENT_KEY_PASSWORD")
+val ksPath    = System.getenv("CHRONOS_KEYSTORE_PATH")
+val ksPass    = System.getenv("CHRONOS_KEYSTORE_PASSWORD")
+val ksAlias   = System.getenv("CHRONOS_KEY_ALIAS")
+val ksKeyPass = System.getenv("CHRONOS_KEY_PASSWORD")
 val canSignRelease = !ksPath.isNullOrBlank() && !ksPass.isNullOrBlank() &&
         !ksAlias.isNullOrBlank() && !ksKeyPass.isNullOrBlank() && file(ksPath).exists()
 
 android {
-    namespace = "com.docent.tutor"
+    namespace = "com.chronos.tutor"
     compileSdk = 35
 
     signingConfigs {
@@ -45,7 +45,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.docent.tutor"
+        applicationId = "com.chronos.tutor"
         // 24, not the TWA's 21: Firebase needs 23+, and 24 also avoids
         // core-library desugaring for java.time. Costs ~1% of devices.
         minSdk = 24
@@ -53,7 +53,7 @@ android {
         versionCode = 1
         versionName = "1.0"
 
-        buildConfigField("String", "API_BASE",    "\"https://$docentHost\"")
+        buildConfigField("String", "API_BASE",    "\"https://$chronosHost\"")
         buildConfigField("String", "FB_API_KEY",  "\"$fbApiKey\"")
         buildConfigField("String", "FB_PROJECT",  "\"$fbProjectId\"")
         buildConfigField("String", "FB_APP_ID",   "\"$fbAppId\"")

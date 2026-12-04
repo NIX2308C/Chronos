@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Docent",
-  "short_name": "Docent",
+  "name": "Chronos",
+  "short_name": "Chronos",
   "description": "An AI tutor that answers only from your teacher's course material.",
   "lang": "en",
   "dir": "ltr",

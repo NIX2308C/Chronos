@@ -2,8 +2,8 @@
 <html lang="en"><head>
 <meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1.0, viewport-fit=cover" name="viewport"/>
-<script>try{var d=document.documentElement,t=localStorage.getItem("docent-theme"),u=JSON.parse(localStorage.getItem("docent-ui")||"{}");if(t==="dark"||(t==="system"&&matchMedia("(prefers-color-scheme: dark)").matches))d.classList.add("dark");if(u.motion==="reduce")d.dataset.motion="reduce";if(u.text==="large")d.dataset.text="large";}catch(e){}</script>
-<title>Docent | Course material</title>
+<script>try{var d=document.documentElement,t=localStorage.getItem("chronos-theme"),u=JSON.parse(localStorage.getItem("chronos-ui")||"{}");if(t==="dark"||(t==="system"&&matchMedia("(prefers-color-scheme: dark)").matches))d.classList.add("dark");if(u.motion==="reduce")d.dataset.motion="reduce";if(u.text==="large")d.dataset.text="large";}catch(e){}</script>
+<title>Chronos | Course material</title>
 <link href="https://www.gstatic.com" rel="preconnect" crossorigin/>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -33,9 +33,9 @@
 
   <!-- Sidebar: the same shell as the analytics page and the tutor. -->
   <aside id="sideNav" class="side" data-side data-drawer="md" aria-label="Teacher navigation">
-    <a class="brand" href="/teacher" aria-label="Docent home">
+    <a class="brand" href="/teacher" aria-label="Chronos home">
       <svg class="brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 3h13M5.5 21h13"/><path d="M7.5 3v2.6c0 2.3 4.5 4 4.5 6.4s-4.5 4.1-4.5 6.4V21M16.5 3v2.6c0 2.3-4.5 4-4.5 6.4s4.5 4.1 4.5 6.4V21"/><path d="M9.6 19.2 12 17l2.4 2.2z" fill="currentColor" stroke="none"/></svg>
-      <span class="brand-word">Docent.</span>
+      <span class="brand-word">Chronos.</span>
     </a>
     <div class="side-scroll" data-scroll>
       <div class="course-card">
@@ -105,7 +105,7 @@
           <span class="dropzone-ico" aria-hidden="true"><span class="msym">cloud_upload</span></span>
           <span class="dropzone-text">
             <strong>Drop files here to add them to this course</strong>
-            <span>PDF, Word, text, Markdown or CSV. Docent answers students from what you add.</span>
+            <span>PDF, Word, text, Markdown or CSV. Chronos answers students from what you add.</span>
           </span>
           <button id="browseBtn" class="kbtn kbtn-ghost" type="button">Browse files</button>
         </div>
@@ -162,7 +162,7 @@
           </div>
           <div class="card-body" data-settings>
             <div class="setting-row"><span><strong>Only use my course material</strong><small>Facts come from your material. The tutor still chats and points students to what is covered.</small></span><label class="switch"><input id="setGrounded" type="checkbox" aria-label="Only use my course material"><span></span></label></div>
-            <div id="groundingWarning" class="notice hidden">Docent may now use general knowledge and will label it as outside the course material.</div>
+            <div id="groundingWarning" class="notice hidden">Chronos may now use general knowledge and will label it as outside the course material.</div>
             <div class="setting-row"><span><strong>Guide, don't complete work</strong><small>Hints and questions instead of finished answers to assignments.</small></span><label class="switch"><input id="setGuide" type="checkbox" aria-label="Guide, don't complete work"><span></span></label></div>
             <div class="setting-row"><span><strong>Say when unsure</strong><small>The tutor admits uncertainty rather than guessing.</small></span><label class="switch"><input id="setUncertainty" type="checkbox" aria-label="Say when unsure"><span></span></label></div>
             <div class="setting-row"><span><strong>Reveal final answers</strong><small>Allow the tutor to state the final answer when asked.</small></span><label class="switch"><input id="setAnswers" type="checkbox" aria-label="Reveal final answers"><span></span></label></div>
@@ -236,22 +236,22 @@
   // /rules caps how much it fetches per kind and says so; the panels admit it
   // rather than quietly showing a short list.
   let TRUNC={rules:false,docs:false};
-  const CLASS_KEY="docent_teacher_class";
+  const CLASS_KEY="chronos_teacher_class";
   const $=id=>document.getElementById(id);
-  const classTransition=DocentNav.createViewTransition($("mainPane"));
+  const classTransition=ChronosNav.createViewTransition($("mainPane"));
   let MANIFEST={};   // per-document summaries from the course outline, keyed by upload id
   const flat=s=>String(s||"").replace(/\s+/g," ").trim();
 
-  function showToast(msg,ok){ window.docentToast(msg,ok?"ok":"err"); }
+  function showToast(msg,ok){ window.chronosToast(msg,ok?"ok":"err"); }
 
-  async function api(path,body){ return Docent.apiJson(path,body||{}); }
+  async function api(path,body){ return Chronos.apiJson(path,body||{}); }
   function withClass(body){ return Object.assign({},body||{},{class_id:ACTIVE_CLASS}); }
   function activeClassObj(){ return CLASSES.find(c=>c.id===ACTIVE_CLASS); }
   function ensureClass(){
     if(!ACTIVE_CLASS){showToast("Create or pick a course first.",false);return false;}
     return true;
   }
-  async function lock(){ try{await Docent.logout();}catch(e){} DocentNav.go("/login?role=teacher",true); }
+  async function lock(){ try{await Chronos.logout();}catch(e){} ChronosNav.go("/login?role=teacher",true); }
 
   // Copy with the execCommand fallback for browsers/contexts without the async
   // clipboard API (it needs a secure context, which a LAN dev host isn't).
@@ -313,7 +313,7 @@
     await classTransition.show(
       ()=>Promise.all([
         api("/rules",{class_id:id}),
-        Docent.apiJson("/course-settings?class_id="+encodeURIComponent(id),undefined,"GET")
+        Chronos.apiJson("/course-settings?class_id="+encodeURIComponent(id),undefined,"GET")
       ]),
       ([material,settings])=>{
         knowledgeGen++;
@@ -329,7 +329,7 @@
   }
 
   async function loadClasses(preferId){
-    CLASSES=await Docent.listClasses();
+    CLASSES=await Chronos.listClasses();
     let pick=preferId||localStorage.getItem(CLASS_KEY);
     if(!CLASSES.find(c=>c.id===pick))pick=CLASSES.length?CLASSES[0].id:null;
     knowledgeGen++;ACTIVE_CLASS=pick;
@@ -350,7 +350,7 @@
   async function loadSettings(){
     if(!ACTIVE_CLASS){SETTINGS=null;paintSettings();return;}
     const generation=knowledgeGen,classId=ACTIVE_CLASS;
-    const d=await Docent.apiJson("/course-settings?class_id="+encodeURIComponent(classId),undefined,"GET");
+    const d=await Chronos.apiJson("/course-settings?class_id="+encodeURIComponent(classId),undefined,"GET");
     if(generation!==knowledgeGen||classId!==ACTIVE_CLASS)return;
     SETTINGS=d.settings||{};paintSettings();
   }
@@ -384,19 +384,19 @@
   });
   $("setHints").addEventListener("change",()=>autosave("hint_strength",$("setHints").value,"savedRules"));
 
-  let TEACHER_TAB=localStorage.getItem("docent-teacher-tab")||"material";
+  let TEACHER_TAB=localStorage.getItem("chronos-teacher-tab")||"material";
   if(!["material","rules","tools"].includes(TEACHER_TAB))TEACHER_TAB="material";
   function paintTeacherTab(){
     document.querySelectorAll("[data-teacher-pane]").forEach(el=>el.classList.toggle("hidden",el.dataset.teacherPane!==TEACHER_TAB));
     document.querySelectorAll("[data-teacher-tab]").forEach(el=>el.setAttribute("aria-selected",String(el.dataset.teacherTab===TEACHER_TAB)));
   }
-  document.querySelectorAll("[data-teacher-tab]").forEach(btn=>btn.onclick=()=>{TEACHER_TAB=btn.dataset.teacherTab;localStorage.setItem("docent-teacher-tab",TEACHER_TAB);paintTeacherTab();});
+  document.querySelectorAll("[data-teacher-tab]").forEach(btn=>btn.onclick=()=>{TEACHER_TAB=btn.dataset.teacherTab;localStorage.setItem("chronos-teacher-tab",TEACHER_TAB);paintTeacherTab();});
 
   async function newClass(){
-    const name=await docentPrompt("Name your course (e.g. 'Physics 101'):");
+    const name=await chronosPrompt("Name your course (e.g. 'Physics 101'):");
     if(!name||!name.trim())return;
     try{
-      const c=await Docent.createClass(name.trim());
+      const c=await Chronos.createClass(name.trim());
       showToast("Course created"+(c.migrated_rules?`. Moved ${c.migrated_rules} existing rules in`:"")+". Code: "+c.join_code,true);
       EDITING=null;
       await loadClasses(c.id);
@@ -406,9 +406,9 @@
 
   async function removeClass(){
     const c=activeClassObj();if(!c)return;
-    if(!await docentConfirm(`Delete "${c.name}" and all its material? This cannot be undone.`))return;
+    if(!await chronosConfirm(`Delete "${c.name}" and all its material? This cannot be undone.`))return;
     try{
-      await Docent.deleteClass(c.id);
+      await Chronos.deleteClass(c.id);
       showToast("Course deleted",true);
       EDITING=null;
       await loadClasses();
@@ -568,7 +568,7 @@
 
   async function removeRule(r){
     if(!ensureClass())return;
-    if(!await docentConfirm('Delete this rule?\n\n"'+flat(r.text)+'"'))return;
+    if(!await chronosConfirm('Delete this rule?\n\n"'+flat(r.text)+'"'))return;
     try{
       await api("/delete_rule",withClass({id:r.id}));
       if(EDITING===r.id)EDITING=null;
@@ -706,7 +706,7 @@
   // and the server caps it at 500.
   async function removeDoc(d){
     if(!ensureClass())return;
-    if(!await docentConfirm('Delete "'+d.name+'" ('+d.ids.length+' chunk'+(d.ids.length===1?"":"s")+')? This cannot be undone.'))return;
+    if(!await chronosConfirm('Delete "'+d.name+'" ('+d.ids.length+' chunk'+(d.ids.length===1?"":"s")+')? This cannot be undone.'))return;
     try{
       for(let i=0;i<d.ids.length;i+=500){
         await api("/delete_rule",withClass({ids:d.ids.slice(i,i+500)}));
@@ -738,7 +738,7 @@
     const t2=setTimeout(()=>uploadStage("Getting ready for questions"),5000);
     try{
       let res;
-      try{res=await Docent.apiFetch("/upload",{method:"POST",body:form});}
+      try{res=await Chronos.apiFetch("/upload",{method:"POST",body:form});}
       catch{throw new Error("Couldn't reach the server. Check your connection and try again.");}
       const raw=await res.text();
       let data={};
@@ -823,7 +823,7 @@
   $("docSort").addEventListener("change",()=>{DOC_SHOWN=DOC_PAGE;renderDocs();});
   $("docsMore").onclick=()=>{DOC_SHOWN+=DOC_PAGE;renderDocs();};
   $("ruleSearch").addEventListener("input",renderRules);
-  $("settingsBtn").onclick=()=>DocentSettings.open({onReplayTour:()=>window.__tutOpen&&window.__tutOpen()});
+  $("settingsBtn").onclick=()=>ChronosSettings.open({onReplayTour:()=>window.__tutOpen&&window.__tutOpen()});
   $("addRuleBtn").onclick=addRule;
   $("bulkRuleBtn").onclick=bulkAdd;
   $("probeForm").addEventListener("submit",probeAsk);
@@ -854,7 +854,7 @@
     e.preventDefault();dragDepth=0;pageEl.classList.remove("drag");
     const f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];
     if(f){
-      if(TEACHER_TAB!=="material"){TEACHER_TAB="material";localStorage.setItem("docent-teacher-tab",TEACHER_TAB);paintTeacherTab();}
+      if(TEACHER_TAB!=="material"){TEACHER_TAB="material";localStorage.setItem("chronos-teacher-tab",TEACHER_TAB);paintTeacherTab();}
       uploadFile(f);
     }
   });
@@ -867,11 +867,11 @@
   }
   // The shell is already on screen. Fill in who is signed in from the last
   // verified sign-in, and let requireRole confirm it in the background.
-  const hinted=Docent.hint();
+  const hinted=Chronos.hint();
   if(hinted)paintUser(hinted.email);
   paintTeacherTab();
 
-  Docent.requireRole("teacher").then(async info=>{
+  Chronos.requireRole("teacher").then(async info=>{
     paintUser(info.email);
     $("devBadge").classList.toggle("hidden",!info.is_dev);
     await loadClasses();
@@ -898,10 +898,10 @@
 <script>
   (function(){
     const TITLE="Getting your course going";
-    const KEY="docent_tut_knowledge_v2";
+    const KEY="chronos_tut_knowledge_v2";
     const STEPS=[
       {icon:"add",title:"Make a course",text:"Create one with + in the sidebar, then share its join code (top right) with your students."},
-      {icon:"description",title:"Add material",text:"Upload PDFs, Word docs or notes. Docent reads them and builds an outline of what the course covers."},
+      {icon:"description",title:"Add material",text:"Upload PDFs, Word docs or notes. Chronos reads them and builds an outline of what the course covers."},
       {icon:"gavel",title:"Set the rules",text:"Base rules and your own rules shape every answer. Changes save as you make them."},
     ];
     let idx=0;

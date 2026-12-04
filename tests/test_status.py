@@ -17,14 +17,14 @@ def test_public_status_is_coarse_and_cached():
     try:
         A._status_cache.update(checked_at=0, services=None, refreshing=False)
         A._run_status_checks = lambda: calls.append(1) or {
-            "docent": "operational", "ai": "degraded", "data": "operational", "materials": "operational"}
+            "chronos": "operational", "ai": "degraded", "data": "operational", "materials": "operational"}
         first = c.get("/status/public")
         second = c.get("/status/public")
         assert first.status_code == 200
         data = first.get_json()
         assert data["status"] == "degraded" and len(calls) == 1
         assert set(data) == {"status", "checked_at", "services"}
-        assert set(data["services"]) == {"docent", "ai", "data", "materials"}
+        assert set(data["services"]) == {"chronos", "ai", "data", "materials"}
         assert "pinecone" not in str(data).lower() and "project" not in str(data).lower()
         assert second.get_json() == data
     finally:
@@ -54,7 +54,7 @@ def test_cloud_status_mapping():
     class BuildClient:
         def list_builds(self, **_kwargs): return iter([Build()])
     class Service:
-        latest_ready_revision = "docent-00042"; traffic = []
+        latest_ready_revision = "chronos-00042"; traffic = []
     class RunClient:
         def get_service(self, **_kwargs): return Service()
     class BuildModule:
@@ -65,11 +65,11 @@ def test_cloud_status_mapping():
            A.CLOUD_STATUS_BUILD_TRIGGER_ID, A.cloudbuild_v1, A.run_v2)
     try:
         A.CLOUD_STATUS_PROJECT_ID, A.CLOUD_STATUS_REGION = "p", "us-east1"
-        A.CLOUD_STATUS_SERVICE, A.CLOUD_STATUS_BUILD_TRIGGER_ID = "docent", "trigger"
+        A.CLOUD_STATUS_SERVICE, A.CLOUD_STATUS_BUILD_TRIGGER_ID = "chronos", "trigger"
         A.cloudbuild_v1, A.run_v2 = BuildModule, RunModule
         data = A.deployment_status_snapshot()
         assert data["status"] == "deploying" and data["build"]["state"] == "building"
-        assert data["service"]["revision"] == "docent-00042"
+        assert data["service"]["revision"] == "chronos-00042"
         assert "p" in data["build"]["console_url"]
     finally:
         (A.CLOUD_STATUS_PROJECT_ID, A.CLOUD_STATUS_REGION, A.CLOUD_STATUS_SERVICE,

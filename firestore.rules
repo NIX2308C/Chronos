@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// Docent keeps Firestore closed to clients on purpose.
+// Chronos keeps Firestore closed to clients on purpose.
 //
 // Nothing in the front-end talks to Firestore. The browser only ever holds a
 // Firebase *Auth* token, and every read and write goes through app.py, which

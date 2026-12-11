@@ -6,6 +6,8 @@ An AI tutor that answers students only from material the teacher provides. Teach
 
 Teachers sign in, create one or more courses, and add course material to each (PDFs, Word docs, or text files). Each course is an isolated knowledge base: its material is embedded and stored in its own Pinecone **namespace**, so courses never bleed into each other. Custom teacher rules are stored as direct prompt policy instead of vectors. A student joins a course with its code, and when they ask something, Chronos pulls the most relevant pieces of *that course's* knowledge and hands them to the model, which writes an answer grounded only in those pieces. Every exchange is saved per student, and teachers see per-course analytics.
 
+On the web, a student's course opens as a **course book**. In the background, one model call reads the course outline and excerpts and writes a set of chapters (summary, key ideas, starter questions, source documents). The first time a student opens a course, the book opens on the desk and riffles while the chapters are written. Later visits open straight to the contents. Each chapter has its notes on the left and, on the right, an **Ask for help** box and the course's activities. A question gets one answer card on that page; there is no chat thread. Behind the scenes each chapter's help is an ordinary chat (`t_<course>_<chapter>`), so analytics, memory and moderation work as before. The book is drawn with WebGL through the HTML-in-Canvas API where the browser supports it, and with CSS 3D elsewhere; the pages are live HTML in both, so every input works.
+
 ## Accounts and courses
 
 - **Auth** is Firebase Email/Password. Teachers and students each have their own account and stay signed in across pages, so there's no re-login when switching panels.
@@ -339,8 +341,8 @@ Note that the rate limiter is per-process in-memory — it resets on a restart a
 All endpoints below the auth layer expect a Firebase ID token in the `Authorization: Bearer <token>` header (the front-end attaches this automatically).
 
 - **Auth and courses:** `/auth/config`, `/auth/register`, `/auth/me`, `/classes` (legacy API name; GET list, POST create), `/classes/join`, `DELETE /classes/<id>`.
-- **Student (any signed-in user in the course):** `/chat`, `/chats`, `/chats/<id>/messages`, `DELETE /chats/<id>`, all course-scoped.
-- **Teacher (owner of the course):** `/ingest`, `/upload`, `/rules`, `/delete_rule`, `/stats`, and `/course-settings`; these retain the legacy `class_id` field.
+- **Student (any signed-in user in the course):** `/course-book`, `/chat` (optional `topic_id`), `/tools/run` (`topic_id` or `chat_id`), `/chats`, `/chats/<id>/messages`, `DELETE /chats/<id>`, all course-scoped.
+- **Teacher (owner of the course):** `/ingest`, `/upload`, `/rules`, `/delete_rule`, `/stats`, `/course-settings` and `POST /course-book/rebuild`; these retain the legacy `class_id` field.
 - `/health` is a plain health check.
 - `/status/public` is a public, coarse health snapshot; `/status/deployment` is developer-only optional Cloud Build/Run state.
 

@@ -14,7 +14,7 @@
 <link href="theme.css?v=ink2" rel="stylesheet"/>
 <link href="settings.css?v=ink2" rel="stylesheet"/>
 <link href="mobile.css?v=ink2" rel="stylesheet"/>
-<link href="ink.css?v=ink8" rel="stylesheet"/>
+<link href="ink.css?v=ink11" rel="stylesheet"/>
 <link href="manifest.json" rel="manifest"/>
 <!-- The manifest carries one theme_color; these two let a browser follow the
      page's own light/dark tokens. A TWA reads the manifest, so its status bar
@@ -129,6 +129,20 @@
             <button id="docsMore" class="more-btn hidden" type="button"></button>
             <p id="docsEmpty" class="row-empty hidden">No documents yet.</p>
             <p id="docsNote" class="notice hidden">This course has more chunks than the list can fetch, so the counts above are partial.</p>
+          </div>
+        </section>
+
+        <section class="card" id="bookCard">
+          <div class="card-hd">
+            <div>
+              <h2 class="card-title">Course book</h2>
+              <p class="card-sub">Students study this course as a book of chapters written from your documents. It updates by itself when the documents change.</p>
+            </div>
+            <button id="bookRebuildBtn" class="kbtn kbtn-ghost" type="button">Rebuild chapters</button>
+          </div>
+          <div class="card-body">
+            <p id="bookStatus" class="row-empty" role="status" aria-live="polite">Checking…</p>
+            <ol id="bookChapters" class="book-chapters"></ol>
           </div>
         </section>
 
@@ -294,6 +308,7 @@
 
   function paintHeader(){
     const c=activeClassObj();
+    loadBook(true);
     $("deleteClassBtn").classList.toggle("hidden",!c);
     $("copyBtn").classList.toggle("hidden",!(c&&c.join_code));
     $("classMeta").classList.add("hidden");
@@ -307,6 +322,41 @@
       $("classMeta").classList.remove("hidden");
     }
   }
+
+  // Course book: the chapters students see, written in the background from the documents.
+  let BOOK_FOR=null,BOOK_TIMER=null,BOOK_GEN=0;
+  function paintBook(d){
+    const st=$("bookStatus"),ol=$("bookChapters");ol.replaceChildren();
+    const chapters=(d&&d.chapters)||[];
+    const when=d&&d.updated?new Date(d.updated*1000).toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"";
+    const text={ready:chapters.length+" chapter"+(chapters.length===1?"":"s")+(when?" · updated "+when:""),
+      building:"Writing the chapters from your documents…",empty:"Upload documents and the chapters will be written from them.",
+      failed:"The chapters couldn't be written. Try rebuilding."}[d&&d.status]||((d&&d.message)||"Couldn't load the course book.");
+    st.textContent=d&&d.refreshing?text+" · updating for new material…":text;
+    chapters.forEach(c=>{const li=document.createElement("li");li.textContent=c.title;ol.appendChild(li);});
+    $("bookRebuildBtn").disabled=!ACTIVE_CLASS||!!(d&&(d.status==="building"||d.refreshing||d.status==="empty"));
+  }
+  async function loadBook(force){
+    const id=ACTIVE_CLASS;
+    if(!id){paintBook({status:"empty"});return;}
+    if(!force&&id===BOOK_FOR)return;
+    BOOK_FOR=id;const gen=++BOOK_GEN;clearTimeout(BOOK_TIMER);
+    let d;
+    try{d=await Chronos.apiJson("/course-book?class_id="+encodeURIComponent(id),undefined,"GET");}
+    catch(e){d={status:"error",message:e.message};}
+    if(gen!==BOOK_GEN)return;
+    paintBook(d);
+    if(d.status==="building"||d.refreshing)BOOK_TIMER=setTimeout(()=>loadBook(true),4000);
+  }
+  $("bookRebuildBtn").onclick=async()=>{
+    if(!ACTIVE_CLASS)return;
+    $("bookRebuildBtn").disabled=true;
+    try{
+      await Chronos.apiJson("/course-book/rebuild",{class_id:ACTIVE_CLASS});
+      paintBook({status:"building"});
+      BOOK_TIMER=setTimeout(()=>loadBook(true),3000);
+    }catch(e){showToast(e.message,false);$("bookRebuildBtn").disabled=false;}
+  };
 
   async function pickClass(id){
     if(id===ACTIVE_CLASS&&!$("mainPane").hasAttribute("aria-busy"))return;

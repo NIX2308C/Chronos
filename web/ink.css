@@ -827,3 +827,8 @@ html.dark .dropzone-ico { color: var(--accent); }
   .starter, .stat, .empty-state, .empty-art, .chat-row.enter, .profile, .upload-card, .demo-q, .demo-src { animation: none !important; }
   #uploadBar { animation: none; opacity: .6; }
 }
+
+/* teacher: course book chapter list */
+.book-chapters { margin: 10px 0 0; padding: 0 0 0 22px; columns: 2 240px; column-gap: 28px; font-size: 14px; color: var(--ink); line-height: 1.5; }
+.book-chapters li { break-inside: avoid; padding: 3px 0; }
+.book-chapters:empty { display: none; }

@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&amp;display=block" rel="stylesheet"/>
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;0,6..72,500;0,6..72,600&amp;family=Schibsted+Grotesk:ital,wght@0,400;0,500;0,600;0,700;1,400&amp;display=swap" rel="stylesheet"/>
 <link href="transition.css?v=ink2" rel="stylesheet"/>
-<link href="book.css?v=1" rel="stylesheet"/>
+<link href="book.css?v=2" rel="stylesheet"/>
 <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
 <script id="tailwind-config">
     // Token NAMES are Material-Design-shaped and are baked into class strings the
@@ -444,7 +444,7 @@
 <script src="mobile.js?v=ink2"></script>
 <script src="transition.js?v=ink2"></script>
 <script src="settings.js?v=ink2"></script>
-<script src="book.js?v=1"></script>
+<script src="book.js?v=2"></script>
 <script>
   const API_BASE=Chronos.BASE;
 
@@ -1268,7 +1268,7 @@
   function searchSay(lines){
     const f=FACES&&FACES.search;if(!f)return;
     clearInterval(searchTimer);
-    let i=0;const say=()=>{const t=lines[Math.min(i,lines.length-1)];f._line.textContent=t;caption(/\u2026$/.test(t)?t:t+"\u2026");i++;BOOK&&BOOK.touch();};
+    let i=0;const say=()=>{const t=lines[Math.min(i,lines.length-1)];f._line.textContent=t;caption(/[.\u2026]$/.test(t)?t:t+"\u2026");i++;BOOK&&BOOK.touch();};
     say();
     if(lines.length>1)searchTimer=setInterval(()=>{if(i>=lines.length){clearInterval(searchTimer);return;}say();},2600);
   }
@@ -1838,12 +1838,20 @@
     return d;
   }
   // Fresh chapters in the background: if they changed, the contents are rebuilt.
-  async function refreshBook(force){
+  async function refreshBook(force,initial){
     const id=ACTIVE_CLASS,gen=CLASS_GEN;
-    let d=await fetchBook(id),tries=0;
+    let d=initial||await fetchBook(id),tries=0;
     while(gen===CLASS_GEN&&(d.refreshing||d.status==="building")&&tries<40){await wait(5000);tries++;d=await fetchBook(id);}
-    if(gen!==CLASS_GEN||d.status!=="ready")return;
-    const same=DATA&&DATA.chapters.map(c=>c.id+c.title).join()===d.chapters.map(c=>c.id+c.title).join();
+    if(gen!==CLASS_GEN)return;
+    if(d.status==="empty"){
+      try{localStorage.removeItem(cacheKey(id));}catch(e){}
+      DATA=d;VIEW={kind:"search"};setRibbon(false);paintNav();
+      await BOOK.show(null,FACES.search);
+      if(gen===CLASS_GEN)await arriveFromSearch(id,gen);
+      return;
+    }
+    if(d.status!=="ready")return;
+    const same=DATA&&JSON.stringify(DATA.chapters)===JSON.stringify(d.chapters);
     writeCache(id,d);
     if(same&&!force){DATA.updated=d.updated;DATA.refreshing=false;return;}
     DATA=d;FACES.contents=null;FACES.chapters={};
@@ -1880,7 +1888,7 @@
       await BOOK.open(R,{quick:true});
       if(gen!==CLASS_GEN)return;
       afterArrive();
-      live.then(d=>{if(gen===CLASS_GEN&&d.status==="ready")refreshBook();});
+      live.then(d=>{if(gen===CLASS_GEN)refreshBook(false,d);});
       return;
     }
 
@@ -1888,12 +1896,12 @@
     searchSay(first?["Opening the book…"]:["Opening…"]);
     await wait(first?650:180);
     if(gen!==CLASS_GEN)return;
-    searchSay(["Reading your course material","Finding the main topics","Putting the chapters in order","Writing a page for each topic","Almost there"]);
+    searchSay(["Looking for your chapters","Preparing your course book","Your chapters will open here when they’re ready."]);
     VIEW={kind:"search"};
     await BOOK.open(FACES.search,{quick:!first});
     if(gen!==CLASS_GEN)return;
     const ready=live.then(d=>{if(gen===CLASS_GEN)DATA=d;return d;});
-    await BOOK.riffle(ready,{min:first?6:2});
+    await BOOK.riffle(ready);
     if(gen!==CLASS_GEN)return;
     await arriveFromSearch(id,gen);
   }
@@ -1929,8 +1937,8 @@
       if(gen!==CLASS_GEN)return;
       retry.disabled=true;searchActions([]);
       searchSay(["Looking again"]);
-      const ready=settleBook(id,gen).then(r=>{DATA=r;return r;});
-      await BOOK.riffle(ready,{min:3});
+      const ready=settleBook(id,gen).then(r=>{if(gen===CLASS_GEN)DATA=r;return r;});
+      await BOOK.riffle(ready);
       if(gen===CLASS_GEN)arriveFromSearch(id,gen);
     };
     searchActions([retry]);

@@ -16,7 +16,7 @@
  *   const book = ChronosBook.create(stageEl, { onLayout });
  *   book.closed(cover, endpaper)          // closed on the desk
  *   await book.open(rightFace, {quick})   // cover opens onto rightFace
- *   await book.riffle(untilPromise)       // blank pages flip until it settles
+ *   await book.riffle(untilPromise)       // short fan of pages, then rest
  *   await book.turn(+1|-1, left, right)   // page turn to a new spread
  *   book.show(left, right)                // no animation
  */
@@ -166,6 +166,16 @@
       return p;
     }
 
+    fallback(renderer, reason) {
+      if (this.r !== renderer || this.destroyed) return;
+      console.warn("Course book: switching to CSS.", reason);
+      renderer.destroy();
+      this.r = new CssRenderer(this);
+      this.stage.dataset.renderer = this.kind = this.r.kind;
+      if (this.isClosed) this.r.setClosed(this.cover, this.endpaper);
+      else this.r.show(this.left, this.right);
+    }
+
     closed(cover, endpaper) {
       return this.run(async () => {
         this.isClosed = true;
@@ -176,37 +186,51 @@
 
     open(right, opts = {}) {
       return this.run(async () => {
-        await this.r.open(right, !!opts.quick);
         this.isClosed = false;
         this.left = this.single ? null : this.endpaper;
         this.right = right;
+        await this.r.open(right, !!opts.quick);
       });
     }
 
-    riffle(until, opts = {}) {
-      return this.run(async () => { await this.r.riffle(until, opts.min || 4); });
+    riffle(until) {
+      return this.run(async () => {
+        // Give a fast response a chance to skip the search entirely. Accelerate
+        // through the middle sheets, then let the final page settle in place.
+        const settled = Promise.resolve(until).then(() => true, () => true);
+        const turns = [];
+        for (const [pause, duration] of [[160, 610], [270, 470], [155, 450], [195, 650]]) {
+          if (reduceMotion() || this.destroyed || await Promise.race([settled, wait(pause)])) break;
+          if (this.destroyed) break;
+          this.left = null;
+          turns.push(this.r.flipBlank(duration, turns.length === 0));
+        }
+        await Promise.all(turns);
+        await until;
+      });
     }
 
     turn(dir, left, right) {
       return this.run(async () => {
         if (this.single) left = null;
-        await this.r.turn(dir, this.left, this.right, left, right);
+        const oldL = this.left, oldR = this.right;
         this.left = left; this.right = right;
+        await this.r.turn(dir, oldL, oldR, left, right);
       });
     }
 
     show(left, right) {
       return this.run(async () => {
         if (this.single) left = null;
-        await this.r.show(left, right);
         this.left = left; this.right = right; this.isClosed = false;
+        await this.r.show(left, right);
       });
     }
 
     // A face's content changed in a way the renderer can't see (GL only needs a repaint).
     touch() { if (this.r.touch) this.r.touch(); }
 
-    destroy() { this.ro.disconnect(); this.r.destroy(); }
+    destroy() { this.destroyed = true; this.ro.disconnect(); this.r.destroy(); }
   }
 
   /* ------------------------------------------------------------------ */
@@ -334,29 +358,11 @@
       this.root.classList.remove("bk-opening", "bk-has-cover");
     }
 
-    async riffle(until, min) {
-      if (reduceMotion()) { await until; return; }
-      let done = false, count = 0;
-      Promise.resolve(until).finally(() => { done = true; });
-      const flips = [];
-      while (!done || count < min) {
-        flips.push(this.flipBlank(count < 2 ? 640 : 520));
-        count++;
-        await wait(count < 3 ? 300 : 210);
-        if (count > 400) break;
-      }
-      await Promise.all(flips);
-      if (!this.book.single && this.slotL.querySelector(".bk-facebox").firstElementChild) {
-        // Riffled pages now cover the endpaper.
-        this.place(this.slotL, null);
-      }
-    }
-
     async flipBlank(ms) {
       const leaf = this.makeLeaf(null, null);
       leaf.classList.add("bk-riffle");
       await tween(ms, t => { const { s, e } = leafAngles(t); this.setLeafAngle(leaf, (s + e) / 2, 6); });
-      if (!this.book.single) this.slotL.classList.add("bk-riffled");
+      if (!this.book.single) this.place(this.slotL, null);
       leaf.remove();
     }
 
@@ -473,6 +479,9 @@
     float d = dot(normalize(n), L);
     return c * mix(0.6, 1.04, clamp(d * 1.1, 0.0, 1.0));
   }
+  vec3 snapshot(vec4 pixel, vec3 base) {
+    return mix(base, pixel.rgb, pixel.a);
+  }
   vec3 blank(vec2 uv) {
     // Paper with faint lines of type, so a riffled page reads as a page of text.
     vec3 c = u_paper * (0.985 + 0.03 * noise(uv * vec2(180.0, 240.0)));
@@ -504,19 +513,19 @@
     vec3 c;
     if (u_mode == 5) {
       // Cover leaf: cloth with the title face on the outside, endpaper inside.
-      if (front) c = u_hasFront > 0.5 ? texture(u_front, v_uv).rgb : u_cloth;
+      if (front) c = u_hasFront > 0.5 ? snapshot(texture(u_front, v_uv), u_cloth) : u_cloth;
       else {
         vec2 q = vec2(1.0 - v_uv.x, v_uv.y);
         vec2 in0 = vec2(u_inset.x, u_inset.y), span = vec2(1.0 - u_inset.x, 1.0 - 2.0 * u_inset.y);
         vec2 e = (vec2(v_uv.x, v_uv.y) - vec2(0.0, in0.y)) / vec2(span.x, span.y);
         bool inside = v_uv.x <= span.x && e.y >= 0.0 && e.y <= 1.0;
-        c = inside && u_hasBack > 0.5 ? texture(u_back, vec2(1.0 - e.x, e.y)).rgb : u_cloth * 0.96;
+        c = inside && u_hasBack > 0.5 ? snapshot(texture(u_back, vec2(1.0 - e.x, e.y)), u_cloth) : u_cloth * 0.96;
       }
     } else if (u_mode == 1) {
       c = blank(front ? v_uv : vec2(1.0 - v_uv.x, v_uv.y));
     } else {
-      if (front) c = u_hasFront > 0.5 ? texture(u_front, v_uv).rgb : blank(v_uv);
-      else c = u_hasBack > 0.5 ? texture(u_back, vec2(1.0 - v_uv.x, v_uv.y)).rgb : blank(vec2(1.0 - v_uv.x, v_uv.y));
+      if (front) c = u_hasFront > 0.5 ? snapshot(texture(u_front, v_uv), u_paper) : blank(v_uv);
+      else c = u_hasBack > 0.5 ? snapshot(texture(u_back, vec2(1.0 - v_uv.x, v_uv.y)), u_paper) : blank(vec2(1.0 - v_uv.x, v_uv.y));
     }
     if (u_gutter != 0.0) {
       // Static page: darken toward the spine, as a bound page curves into it.
@@ -572,7 +581,7 @@
       canvas.setAttribute("layoutsubtree", "");
       canvas.setAttribute("aria-label", "Course book");
       const gl = this.gl = canvas.getContext("webgl2", { antialias: true, alpha: true, premultipliedAlpha: false });
-      if (!gl) throw new Error("no webgl2");
+      if (!gl || !supportsHtmlInCanvas()) throw new Error("HTML-in-Canvas unavailable");
       this.prog = this.program(VS, FS);
       this.loc = {};
       ["u_proj", "u_model", "u_size", "u_hinge", "u_s", "u_e", "u_flat", "u_rect", "u_z", "u_mode", "u_front", "u_back",
@@ -583,12 +592,15 @@
       this.tex = new Map();          // face -> {t, ok}
       this.faces = new Set();         // faces mounted in the canvas
       this.leaves = [];               // {front, back, s, e, mode, alpha}
-      this.state = { left: null, right: null, pose: 0, cover: null, endpaper: null, coverA: 0, riffled: false,
+      this.state = { left: null, right: null, pose: 0, cover: null, endpaper: null, coverA: 0,
         shEdge: 0, shAmt: 0, leftAlpha: 1 };
+      this.probe = gl.createFramebuffer();
+      if (!this.probe) throw new Error("Cannot verify page textures");
+      this.pixel = new Uint8Array(4);
       this.waiters = [];
       this.animating = 0;
       canvas.addEventListener("paint", e => this.onPaint(e));
-      canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); });
+      canvas.addEventListener("webglcontextlost", () => book.fallback(this, "WebGL context lost"));
       book.stage.appendChild(canvas);
       this.readColors();
       this.mo = new MutationObserver(() => { this.readColors(); this.touch(); });
@@ -680,6 +692,7 @@
       const t = this.tex.get(face);
       if (t) this.gl.deleteTexture(t.t);
       this.tex.delete(face);
+      face.style.width = face.style.height = "";
       face.removeAttribute("drawable");
       face.remove();
     }
@@ -698,18 +711,29 @@
     upload(face) {
       const gl = this.gl, rec = this.tex.get(face);
       if (!rec) return;
+      rec.ok = false;
+      const { width, height } = this.canvas.getElementImageDefaultSize(face);
+      if (!width || !height) throw new Error("Empty page dimensions");
+      gl.bindTexture(gl.TEXTURE_2D, rec.t);
+      const x = Math.floor(width / 16), y = Math.floor(height / 2);
+      this.pixel.fill(0);
+      if (rec.w !== width || rec.h !== height) {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        rec.w = width; rec.h = height;
+      } else {
+        // Clear one margin pixel so a silent no-op can't pass with stale ink.
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.pixel);
+      }
+      gl.texElementSubImage2D(gl.TEXTURE_2D, 0, 0, 0, face);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.probe);
       try {
-        const { width, height } = this.canvas.getElementImageDefaultSize(face);
-        if (!width || !height) return;
-        gl.bindTexture(gl.TEXTURE_2D, rec.t);
-        if (rec.w !== width || rec.h !== height) {
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-          rec.w = width; rec.h = height;
-        }
-        gl.texElementSubImage2D(gl.TEXTURE_2D, 0, 0, 0, face);
+        gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, rec.t, 0);
+        gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.pixel);
+        const [r, g, b, a] = this.pixel;
+        if (!a || !(r || g || b)) throw new Error("Empty page snapshot");
         rec.ok = true;
-      } catch (e) {
-        rec.ok = false;   // no snapshot yet; the next paint brings one
+      } finally {
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
       }
     }
 
@@ -718,8 +742,8 @@
       faces = faces.filter(f => f && this.faces.has(f));
       if (faces.every(f => (this.tex.get(f) || {}).ok)) return Promise.resolve();
       return new Promise(resolve => {
-        const w = { faces, resolve, t0: performance.now() };
-        this.waiters.push(w);
+        const timer = setTimeout(() => this.book.fallback(this, "Page paint timed out"), 1500);
+        this.waiters.push({ faces, finish() { clearTimeout(timer); resolve(); } });
         this.touch();
       });
     }
@@ -727,14 +751,19 @@
     touch() { try { this.canvas.requestPaint(); } catch (e) {} }
 
     onPaint(e) {
-      const changed = e && e.changedElements ? Array.from(e.changedElements) : [];
-      for (const f of changed) if (this.faces.has(f)) this.upload(f);
-      for (const f of this.faces) if (!this.tex.get(f).ok) this.upload(f);
+      if (this.disposed) return;
+      const changed = new Set(e.changedElements);
+      try {
+        for (const f of this.faces) if (changed.has(f) || !this.tex.get(f).ok) this.upload(f);
+      } catch (error) {
+        this.book.fallback(this, error);
+        return;
+      }
       this.waiters = this.waiters.filter(w => {
-        if (w.faces.every(f => (this.tex.get(f) || {}).ok) || performance.now() - w.t0 > 1500) { w.resolve(); return false; }
-        return true;
+        if (!w.faces.every(f => this.tex.get(f)?.ok)) return true;
+        w.finish();
+        return false;
       });
-      if (this.waiters.length) requestAnimationFrame(() => this.touch());
       this.draw();
     }
 
@@ -894,6 +923,7 @@
     // Frames are drawn straight from rAF: the page textures don't change while they
     // move, and requestPaint() would make the browser re-raster every live page's HTML.
     async animate(ms, fn) {
+      if (this.disposed) return;
       this.animating++;
       if (!this.raf) {
         const loop = () => { this.draw(); this.raf = this.animating ? requestAnimationFrame(loop) : 0; };
@@ -935,22 +965,6 @@
       st.left = this.book.single ? null : endpaper;
       this.keep([st.left, st.right]);
       this.touch();
-    }
-
-    async riffle(until, min) {
-      if (reduceMotion()) { await until; return; }
-      const st = this.state;
-      let done = false, count = 0;
-      Promise.resolve(until).finally(() => { done = true; });
-      const flips = [];
-      while (!done || count < min) {
-        flips.push(this.flipBlank(count < 2 ? 640 : 520, count === 0));
-        count++;
-        await wait(count < 3 ? 300 : 210);
-        if (count > 400) break;
-      }
-      await Promise.all(flips);
-      st.riffled = true;
     }
 
     async flipBlank(ms, first) {
@@ -1000,7 +1014,15 @@
       this.touch();
     }
 
-    destroy() { this.mo.disconnect(); if (this.raf) cancelAnimationFrame(this.raf); this.animating = 0; this.canvas.remove(); }
+    destroy() {
+      this.disposed = true;
+      this.mo.disconnect();
+      if (this.raf) cancelAnimationFrame(this.raf);
+      for (const w of this.waiters.splice(0)) w.finish();
+      this.keep([]);
+      this.gl.deleteFramebuffer(this.probe);
+      this.canvas.remove();
+    }
   }
 
   window.ChronosBook = {

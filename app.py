@@ -12,7 +12,7 @@ import zipfile
 from datetime import datetime, timezone
 from functools import wraps
 from collections import deque
-from threading import Lock, Thread
+from threading import Lock
 from dotenv import load_dotenv
 from flask import Flask, Response, request, jsonify, send_from_directory, redirect, stream_with_context
 from flask_cors import CORS
@@ -498,7 +498,6 @@ MANIFEST_OUTLINE_CHARS = 1800
 MANIFEST_TTL = 30
 _manifest_cache = {}
 _manifest_lock = Lock()
-_manifest_building = set()
 
 # Caps for what /rules hands the teacher's material page. Typed rules and file
 # chunks share a namespace, so they're fetched as two separate filtered queries:
@@ -986,8 +985,13 @@ def remove_manifest_docs(class_id, vector_ids):
             {"manifest.docs.%s" % b: firestore.DELETE_FIELD for b in bases})
     except Exception:
         logger.exception("Could not update the course outline after a delete.")
+        return
     with _manifest_lock:
         _manifest_cache.pop(class_id, None)
+    try:
+        start_book_build(class_id, backfill=False)
+    except Exception:
+        logger.exception("Could not refresh the course book after a delete.")
 
 
 def load_course_manifest(class_id):
@@ -1005,6 +1009,15 @@ def load_course_manifest(class_id):
     except Exception:
         logger.exception("Could not read the course outline for %s", class_id)
         return []
+    docs = _manifest_docs(raw)
+    with _manifest_lock:
+        if len(_manifest_cache) > 500:
+            _manifest_cache.clear()
+        _manifest_cache[class_id] = (docs, now + MANIFEST_TTL)
+    return docs
+
+
+def _manifest_docs(raw):
     docs = []
     for base_id, entry in (raw or {}).items():
         if isinstance(entry, dict):
@@ -1013,10 +1026,6 @@ def load_course_manifest(class_id):
             clean["added"] = _ts_seconds(entry.get("added"))
             docs.append(clean)
     docs.sort(key=lambda d: d["added"])
-    with _manifest_lock:
-        if len(_manifest_cache) > 500:
-            _manifest_cache.clear()
-        _manifest_cache[class_id] = (docs, now + MANIFEST_TTL)
     return docs
 
 
@@ -1050,49 +1059,38 @@ def manifest_outline(docs):
     return "\n".join(lines)
 
 
-def rebuild_manifest(class_id):
-    """Backfill the outline for a course uploaded before outlines existed."""
-    try:
-        count = class_vector_count(class_id)
-        if not count:
-            return
-        resp = pinecone_index.query(
-            vector=[0.0] * EMBED_DIM, top_k=min(count, 1000), include_metadata=True,
-            namespace=class_id, filter={"source": {"$exists": True}})
-        groups = {}
-        for m in resp["matches"]:
-            meta = m.get("metadata") or {}
-            base = str(m["id"]).rsplit("_", 1)[0]
-            groups.setdefault(base, {"source": meta.get("source") or "Document", "chunks": []})
-            groups[base]["chunks"].append((meta.get("chunk") or 0, str(meta.get("text") or "")))
-        for base, g in groups.items():
-            ordered = [t for _, t in sorted(g["chunks"], key=lambda c: c[0])]
-            save_manifest_entry(class_id, base, summarize_document(g["source"], ordered))
-    except Exception:
-        logger.exception("Could not rebuild the course outline for %s", class_id)
-    finally:
-        _manifest_building.discard(class_id)
+def rebuild_manifest(class_id, count):
+    """Prepare a complete legacy outline before making any of it visible."""
+    resp = pinecone_index.query(
+        vector=[0.0] * EMBED_DIM, top_k=min(count, 1000), include_metadata=True,
+        namespace=class_id, filter={"source": {"$exists": True}})
+    groups = {}
+    for m in resp["matches"]:
+        meta = m.get("metadata") or {}
+        base = str(m["id"]).rsplit("_", 1)[0]
+        groups.setdefault(base, {"source": meta.get("source") or "Document", "chunks": []})
+        groups[base]["chunks"].append((meta.get("chunk") or 0, str(meta.get("text") or "")))
+    entries = {}
+    for base, group in groups.items():
+        ordered = [text for _, text in sorted(group["chunks"], key=lambda pair: pair[0])]
+        entries[base] = dict(summarize_document(group["source"], ordered), added=firestore.SERVER_TIMESTAMP)
+    if not entries:
+        raise ValueError("No material returned for the legacy outline")
+    return entries
 
 
 # ---------- course book ----------
 #
-# The student's home is a "book" of topic chapters, written by one background
-# model call (the book's "sub-agent") from the course outline plus a few
-# retrieved excerpts per outline topic. Like the outline it is a map, not a
-# source of facts: help answers still come from retrieval in /chat.
-#
-# Stored at Classes/{id}.book with `key`, a hash of the outline's document ids
-# and summaries. When material changes the key no longer matches, so the next
-# read serves the old chapters (marked `refreshing`) and rebuilds in the
-# background. No upload/delete hook can forget to mark it stale.
+# A material request builds the shared book before returning. The class document
+# holds both the outline and the lease so a transaction can compare them atomically.
+# Only /chat retrieval supplies facts for help answers.
 
 BOOK_MIN_CHAPTERS = 3
 BOOK_MAX_CHAPTERS = 12
 BOOK_EXCERPT_TOPICS = 8
 BOOK_EXCERPT_CHARS = 9000
 BOOK_RETRY_AFTER = 600
-_book_cache = {}
-_book_building = set()
+BOOK_LEASE_SECONDS = 900
 
 BOOK_SCHEMA = {
     "type": "object",
@@ -1118,7 +1116,7 @@ def _one_line(value, cap):
 
 def book_key(docs):
     """Changes whenever a document is added, removed or re-summarized."""
-    raw = "|".join("%s:%s" % (d.get("id"), d.get("summary")) for d in docs)
+    raw = "|".join(sorted("%s:%s" % (d.get("id"), d.get("summary")) for d in docs))
     return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:16]
 
 
@@ -1201,99 +1199,123 @@ def _book_ref(class_id):
     return db.collection("Classes").document(class_id)
 
 
-def build_course_book(class_id):
-    """Write the course book for one class. Never raises; records a failure instead."""
+def _book_inputs(snapshot):
+    data = snapshot.to_dict() or {}
+    docs = _manifest_docs((data.get("manifest") or {}).get("docs"))
+    return docs, data.get("book") or {}
+
+
+def _book_pending(book, key):
+    return book.get("lease_key") == key and (book.get("lease_until") or 0) > time.time()
+
+
+def _book_needed(book, key):
+    if book.get("key") == key and "chapters" in book:
+        return False
+    recent = time.time() - (book.get("failed_at") or 0) < BOOK_RETRY_AFTER
+    return not (book.get("error") and book.get("failed_key", key) == key and recent)
+
+
+def start_book_build(class_id, *, force=False, backfill=True):
+    """Claim and finish within the active HTTP request, including on Cloud Run."""
+    ref = _book_ref(class_id)
+    owner = secrets.token_hex(16)
+
+    @firestore.transactional
+    def claim(tx):
+        snap = ref.get(transaction=tx)
+        docs, book = _book_inputs(snap)
+        key = book_key(docs)
+        if not snap.exists or _book_pending(book, key) or (not force and not _book_needed(book, key)):
+            return None
+        tx.update(ref, {"book.lease_owner": owner, "book.lease_key": key,
+                        "book.lease_until": time.time() + BOOK_LEASE_SECONDS})
+        return docs, backfill and "manifest" not in (snap.to_dict() or {})
+
+    @firestore.transactional
+    def install_outline(tx, entries):
+        docs, book = _book_inputs(ref.get(transaction=tx))
+        if docs or book.get("lease_owner") != owner:
+            return None
+        docs = _manifest_docs(entries)
+        tx.update(ref, {"manifest.docs": entries, "book.lease_key": book_key(docs)})
+        return docs
+
+    @firestore.transactional
+    def publish(tx, key, result):
+        snap = ref.get(transaction=tx)
+        docs, book = _book_inputs(snap)
+        if book.get("lease_owner") != owner:
+            return
+        changes = {"lease_owner": None, "lease_key": None, "lease_until": None}
+        if book_key(docs) == key:
+            changes.update(result)
+        tx.update(ref, {"book." + k: v for k, v in changes.items()})
+
+    claimed = claim(db.transaction())
+    if claimed is None:
+        return False
+    docs, legacy = claimed
+    key = book_key(docs)
     try:
-        docs = load_course_manifest(class_id)
-        if not docs and class_vector_count(class_id):
-            # Material uploaded before outlines existed: build those first.
-            _manifest_building.add(class_id)
-            rebuild_manifest(class_id)
+        # Only legacy courses need the index. It may still report deleted files.
+        if not docs and legacy and (count := class_vector_count(class_id)):
+            entries = rebuild_manifest(class_id, count)
+            docs = install_outline(db.transaction(), entries)
+            if docs is None:
+                return False
             with _manifest_lock:
                 _manifest_cache.pop(class_id, None)
-            docs = load_course_manifest(class_id)
-        key = book_key(docs)
-        if not docs:
-            _book_ref(class_id).set({"book": {"chapters": [], "key": key, "updated": firestore.SERVER_TIMESTAMP,
-                                              "error": None}}, merge=True)
-            return
-        prompt = prompts.fill("background/course_book", course=load_course_name(class_id) or "this course",
-                              min=BOOK_MIN_CHAPTERS, max=BOOK_MAX_CHAPTERS,
-                              outline=manifest_outline(docs),
-                              excerpts=_book_excerpts(class_id, docs) or "(none)")
-        text = llm.generate(prompt, temperature=0.2, json_schema=BOOK_SCHEMA, think=False).text
-        chapters = clean_book(json.loads(text[text.find("{"):text.rfind("}") + 1]), [d["title"] for d in docs])
-        if not chapters:
-            raise ValueError("the model returned no usable chapters")
-        _book_ref(class_id).set({"book": {"chapters": chapters, "key": key, "updated": firestore.SERVER_TIMESTAMP,
-                                          "error": None}}, merge=True)
+            key = book_key(docs)
+        chapters = build_course_book(class_id, docs) if docs else []
+        result = {"chapters": chapters, "key": key, "updated": firestore.SERVER_TIMESTAMP,
+                  "error": None, "failed_key": None, "failed_at": None}
     except Exception as e:
         logger.exception("Could not build the course book for %s", class_id)
-        try:
-            _book_ref(class_id).set({"book": {"error": str(e)[:200], "failed_at": time.time()}}, merge=True)
-        except Exception:
-            logger.exception("Could not record the course book failure for %s", class_id)
-    finally:
-        with _manifest_lock:
-            _book_building.discard(class_id)
-            _book_cache.pop(class_id, None)
-
-
-def start_book_build(class_id):
-    """Start one background build per class; False if one is already running."""
-    with _manifest_lock:
-        if class_id in _book_building:
-            return False
-        _book_building.add(class_id)
-        _book_cache.pop(class_id, None)
-    Thread(target=build_course_book, args=(class_id,), daemon=True).start()
+        result = {"error": str(e)[:200], "failed_key": key, "failed_at": time.time()}
+    publish(db.transaction(), key, result)
     return True
 
 
+def build_course_book(class_id, docs):
+    """Generate outside the retryable transaction, from the claimed outline."""
+    prompt = prompts.fill("background/course_book", course=load_course_name(class_id) or "this course",
+                          min=BOOK_MIN_CHAPTERS, max=BOOK_MAX_CHAPTERS,
+                          outline=manifest_outline(docs),
+                          excerpts=_book_excerpts(class_id, docs) or "(none)")
+    text = llm.generate(prompt, temperature=0.2, json_schema=BOOK_SCHEMA, think=False).text
+    chapters = clean_book(json.loads(text[text.find("{"):text.rfind("}") + 1]), [d["title"] for d in docs])
+    if not chapters:
+        raise ValueError("the model returned no usable chapters")
+    return chapters
+
+
 def _read_book(class_id):
-    now = time.time()
-    with _manifest_lock:
-        hit = _book_cache.get(class_id)
-    if hit and hit[1] > now:
-        return hit[0]
-    snap = _book_ref(class_id).get()
-    book = ((snap.to_dict() or {}).get("book") if snap.exists else None) or {}
-    with _manifest_lock:
-        if len(_book_cache) > 500:
-            _book_cache.clear()
-        _book_cache[class_id] = (book, now + MANIFEST_TTL)
-    return book
+    return (_book_ref(class_id).get().to_dict() or {}).get("book") or {}
 
 
 def course_book_state(class_id):
-    """What the student's book shows now, starting a rebuild when it is missing or stale.
-
-    status: "ready" (chapters, possibly `refreshing`), "building" (nothing to show
-    yet), "empty" (the course has no material) or "failed" (last build failed;
-    retried after BOOK_RETRY_AFTER).
-    """
-    docs = load_course_manifest(class_id)
-    book = _read_book(class_id)
+    ref = _book_ref(class_id)
+    docs, book = _book_inputs(ref.get())
+    key = book_key(docs)
+    if not _book_pending(book, key) and _book_needed(book, key):
+        # Recovery for missing books, interrupted requests and expired failures.
+        start_book_build(class_id)
+        docs, book = _book_inputs(ref.get())
+        key = book_key(docs)
     chapters = [c for c in (book.get("chapters") or []) if isinstance(c, dict) and c.get("id")]
-    current = book.get("key") == book_key(docs) and "chapters" in book
-    with _manifest_lock:
-        building = class_id in _book_building
-    failed_recently = bool(book.get("error")) and time.time() - float(book.get("failed_at") or 0) < BOOK_RETRY_AFTER
-    if not current and not building and not failed_recently:
-        building = start_book_build(class_id) or building
-    state = {"chapters": chapters, "updated": _ts_seconds(book.get("updated")),
-             "refreshing": bool(chapters) and not current, "building": building}
+    building = _book_pending(book, key)
+    current = book.get("key") == key and "chapters" in book
     if chapters:
-        state["status"] = "ready"
+        status = "ready"
     elif building:
-        state["status"] = "building"
-    elif book.get("error") and not current:
-        state["status"] = "failed"
-    elif current or (not docs and not class_vector_count(class_id)):
-        state["status"] = "empty"
+        status = "building"
+    elif current:
+        status = "empty"
     else:
-        state["status"] = "building"
-    return state
+        status = "failed" if book.get("error") else "building"
+    return {"chapters": chapters, "updated": _ts_seconds(book.get("updated")), "status": status,
+            "refreshing": bool(chapters) and building, "building": building}
 
 
 def find_chapter(class_id, chapter_id):
@@ -2574,7 +2596,7 @@ def rebuild_course_book():
         return jsonify({"error": "Unknown course, or you don't own it."}), 403
     if rate_limited(f"book:{class_id}", limit=3, window=600):
         return jsonify({"error": "The topics were rebuilt recently. Try again in a few minutes."}), 429
-    started = start_book_build(class_id)
+    started = start_book_build(class_id, force=True)
     return jsonify({"status": "building", "started": started}), 202
 
 
@@ -3741,12 +3763,11 @@ def list_rules():
             {"id": m["id"], "source": m["metadata"].get("source")}
             for m in chunks
         ]
-        # Documents uploaded before outlines existed get one built in the
-        # background; the page shows summaries once it next loads.
         manifest_docs = load_course_manifest(class_id)
-        if chunks and not manifest_docs and class_id not in _manifest_building:
-            _manifest_building.add(class_id)
-            Thread(target=rebuild_manifest, args=(class_id,), daemon=True).start()
+        if chunks and not manifest_docs:
+            # Share the same legacy backfill lease as /course-book.
+            start_book_build(class_id)
+            manifest_docs = load_course_manifest(class_id)
         return jsonify({
             "rules": rules,
             "manifest": {d["id"]: {"summary": d["summary"], "topics": d["topics"], "added": d["added"]}
@@ -4403,8 +4424,9 @@ def upload():
     # means this document is missing from the outline until the next rebuild.
     try:
         save_manifest_entry(class_id, base_id, summarize_document(source, chunks))
+        start_book_build(class_id, backfill=False)
     except Exception:
-        logger.exception("Could not save the course outline entry for %s", source)
+        logger.exception("Could not update the outline or course book for %s", source)
     result = {"chunks": len(chunks), "stored": stored, "total_vectors": class_vector_count(class_id)}
     if truncated:
         # Say so rather than silently indexing half a document — a teacher who

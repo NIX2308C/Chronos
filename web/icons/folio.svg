@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 216 264">
+<defs>
+ <linearGradient id="cloth"><stop stop-color="#132a29"/><stop offset=".04" stop-color="#426258"/><stop offset=".081" stop-color="#132e2a"/><stop offset=".11" stop-color="#31584e"/><stop offset="1" stop-color="#193833"/></linearGradient>
+ <pattern id="weave" width="3" height="3" patternUnits="userSpaceOnUse"><path stroke="#fff" opacity=".055" d="M0 0h3M0 0v3"/></pattern>
+ <pattern id="paper" width="2" height="2" patternUnits="userSpaceOnUse"><path stroke="#967344" opacity=".6" d="M0 0v2"/></pattern>
+ <path id="ray" d="M0-20V-44M2-20l1-14m1 14 3-18m-9 18-1-14m-1 14-3-18"/>
+ <g id="rays"><use href="#ray"/><use href="#ray" transform="rotate(24)"/><use href="#ray" transform="rotate(48)"/><use href="#ray" transform="rotate(72)"/><use href="#ray" transform="rotate(96)"/></g>
+ <path id="star" fill="#edcf89" stroke="none" d="M0-9Q0 0 6 0 0 0 0 9 0 0-6 0 0 0 0-9"/>
+</defs>
+<path fill="#112d28" d="M8 14h197v240H18L8 242z"/>
+<path fill="#fae6bd" d="M182 8l20 8v235l-17-11z"/><path fill="url(#paper)" d="M182 8l20 8v235l-17-11z"/>
+<path fill="#f6deb1" d="M8 237l178-2 16 16H18z"/><path stroke="#a48254" d="M12 245h181M13 248h184"/>
+<path fill="#b44e2d" d="M139 241h20v22l-10-6-10 6z"/>
+<rect x="4" y="2" width="184" height="240" fill="url(#cloth)" rx="5"/>
+<rect x="4" y="2" width="184" height="240" fill="url(#weave)" rx="5"/>
+<g stroke="#edcf89" fill="none"><path d="M29 15h147v214H29zM33 19h139v206H33z" stroke-width=".7"/>
+<path d="M6 26h12M6 31h12M6 213h12M6 218h12" stroke-width="2"/>
+<g transform="translate(102 122)">
+<circle r="54"/><circle r="51" stroke-dasharray="1 3"/><circle r="17"/><use href="#rays"/><use href="#rays" transform="rotate(120)"/><use href="#rays" transform="rotate(240)"/>
+<path d="M-8-11H8M-8 11H8M-6-11C-6 0 6 0 6 11M6-11C6 0-6 0-6 11" stroke-width="1.7"/>
+<use href="#star" y="-73"/><use href="#star" y="73"/><use href="#star" x="-52" y="-67"/><use href="#star" x="52" y="-67"/><use href="#star" x="-52" y="67"/><use href="#star" x="52" y="67"/>
+<path d="M-33-73h20m26 0h20M-33 73h20m26 0h20"/>
+</g></g></svg>

@@ -2203,6 +2203,11 @@ def ink_js():
     return send_from_directory(WEB_DIR, 'ink.js', max_age=3600)
 
 
+@app.route('/desk.css')
+def desk_css():
+    return send_from_directory(WEB_DIR, 'desk.css', max_age=3600)
+
+
 @app.route('/book.css')
 def book_css():
     return send_from_directory(WEB_DIR, 'book.css', max_age=3600)

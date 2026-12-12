@@ -337,10 +337,11 @@
 <link href="icons/icon-192.png" rel="icon" type="image/png" sizes="192x192"/>
 <link href="icons/apple-touch-icon-180.png" rel="apple-touch-icon"/>
 <link href="ink.css?v=ink11" rel="stylesheet"/>
+<link href="desk.css?v=1" rel="stylesheet"/>
 <script src="ink.js?v=ink2" defer></script>
 <script src="maintenance.js" defer></script>
 </head>
-<body>
+<body class="student-desk">
 
 
 <!-- Join-a-course dialog. With no courses yet it is the whole app (no close button);
@@ -395,6 +396,11 @@
 <a class="nav-link" href="/teacher-stats" data-drawer-close><span class="material-symbols-outlined">insights</span>Analytics</a>
 <a class="nav-link on" href="/student" aria-current="page" data-drawer-close><span class="material-symbols-outlined">menu_book</span>Preview as student</a>
 </div>
+<div class="side-nav desk-nav">
+<button class="nav-link on" type="button" id="homeDesk" data-drawer-close><span class="msym" aria-hidden="true">space_dashboard</span>Study desk</button>
+<button class="nav-link" type="button" id="homeBook" data-drawer-close disabled><span class="msym" aria-hidden="true">menu_book</span>Course book</button>
+<button class="nav-link" type="button" id="homeSaved" data-drawer-close><span class="msym" aria-hidden="true">bookmark_border</span>Bookmarks</button>
+</div>
 <div class="side-label"><span class="eyebrow">Chapters</span></div>
 <div class="side-list chat-scroll" id="chapterList" data-drawer-close aria-label="Chapters">
 <div class="chat-skel" id="chapterSkel" aria-hidden="true"><i class="skeleton" style="height:14px;width:82%"></i><i class="skeleton" style="height:14px;width:64%"></i><i class="skeleton" style="height:14px;width:74%"></i></div>
@@ -419,19 +425,49 @@
 <main class="main">
 <header class="topbar chat-top">
 <button data-drawer-toggle="sm" type="button" aria-label="Open menu" title="Menu"><span class="material-symbols-outlined">menu</span></button>
+<button type="button" id="backDesk" class="back-desk" hidden><span class="msym" aria-hidden="true">arrow_back</span>Desk</button>
 <div class="crumbs">
 <span class="crumb-course" id="crumbCourse"></span><span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-now" id="crumbNow">Course book</span>
 </div>
 <span class="server-state"><span id="statusDot" data-status-dot title="Checking…"></span><span id="statusText" data-status-text></span></span>
+<button id="savePage" type="button" class="ibtn" title="Bookmark chapter" aria-label="Bookmark chapter" hidden><span class="msym" aria-hidden="true">bookmark_border</span></button>
 </header>
-
+<div class="study-space">
+<section id="desk" class="page" data-scroll aria-labelledby="deskHeading">
+<div class="page-inner">
+<div class="desk-heading"><h1 id="deskHeading" tabindex="-1">Study desk</h1><span id="deskDate"></span></div>
+<div id="deskHero" class="valley">
+  <div class="valley-copy">
+    <span class="eyebrow" id="deskLabel">Course book</span>
+    <h2 id="deskCourse">Loading your course…</h2>
+    <p id="deskStatus" role="status"></p>
+    <button class="kbtn" type="button" id="readNow" disabled>Open book</button>
+  </div>
+  <img class="folio-art" alt="" src="icons/folio.svg?v=1"/>
+</div>
+<div class="desk-grid">
+<section class="chapter-panel" aria-labelledby="deskChapters">
+  <div class="desk-row"><h2 id="deskChapters">Chapters</h2><span class="visited" id="visited"></span></div>
+  <label class="find-chapter"><span class="msym" aria-hidden="true">search</span><input type="search" id="deskSearch" aria-label="Search chapters" placeholder="Search chapters"/></label>
+  <div id="deskList"></div>
+</section>
+<section class="study-panel" aria-labelledby="studyTitle">
+  <h2 id="studyTitle">Study tools</h2>
+  <label for="studyChapter">Choose a chapter</label>
+  <select id="studyChapter" class="fld"></select>
+  <div id="studyActions"></div>
+</section>
+</div>
+</div>
+</section>
 <!-- The book. Its pages are built in script and drawn by book.js. -->
-<section class="bk-stage" id="bookStage" aria-label="Course book" data-transition-content>
+<section class="bk-stage" id="bookStage" inert tabindex="-1" aria-label="Course book" data-transition-content>
 <button class="bk-ribbon" id="ribbonBtn" type="button" aria-label="Back to contents" title="Contents"><span>Contents</span></button>
 <p class="bk-caption" id="bookCaption" role="status" aria-live="polite"></p>
 <div class="bk-hint" id="bookHint" aria-hidden="true"><kbd>&larr;</kbd> <kbd>&rarr;</kbd> turn pages</div>
 <p class="row-empty hidden" id="pageError" role="alert" style="position:absolute;inset:40% 0 auto;text-align:center;color:var(--bad)"></p>
 </section>
+</div>
 <!-- File picker for attachments; outside the pages so it never needs drawing. -->
 <input accept=".pdf,.docx,.txt,.md,.csv" class="hidden" id="fileInput" type="file" aria-hidden="true" tabindex="-1"/>
 </main>
@@ -1201,7 +1237,15 @@
   const TZ=(()=>{try{return Intl.DateTimeFormat().resolvedOptions().timeZone||"";}catch(e){return "";}})();
   const $s=id=>document.getElementById(id);
   const stage=$s("bookStage");
-  const openedKey=id=>"chronos-book-opened-"+id;
+  const desk=$s("desk");
+  let savedOnly=false,liveBook=null;
+  const shelfKey=kind=>"docent-"+kind+"-"+(USER?.uid||USER?.email)+"-"+ACTIVE_CLASS;
+  function shelf(kind,fallback){
+    try{return JSON.parse(localStorage.getItem(shelfKey(kind)))??fallback;}catch{return fallback;}
+  }
+  function remember(kind,value){
+    try{localStorage.setItem(shelfKey(kind),JSON.stringify(value));}catch{}
+  }
   const cacheKey=id=>"chronos-book-cache-"+id;
   const wait=ms=>new Promise(r=>setTimeout(r,ms));
 
@@ -1210,7 +1254,7 @@
   let FACES=null;         // faces for the active course
   let VIEW={kind:"closed"};   // closed | search | contents | chapter (index)
   let CLASS_GEN=0;        // bumped on every course switch; stale work checks it
-  let NAV_PENDING=null,NAV_RUNNING=false;
+  let NAV_PENDING=null,NAV_RUNNING=null;
 
   function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
   function icon(name){const s=el("span","material-symbols-outlined",name);s.setAttribute("aria-hidden","true");return s;}
@@ -1319,8 +1363,102 @@
     return {L,R};
   }
 
-  function seenChapters(){try{return new Set(JSON.parse(localStorage.getItem("chronos-book-seen-"+ACTIVE_CLASS)||"[]"));}catch(e){return new Set();}}
-  function markSeen(id){const s=seenChapters();s.add(id);try{localStorage.setItem("chronos-book-seen-"+ACTIVE_CLASS,JSON.stringify([...s].slice(-60)));}catch(e){}}
+  function seenChapters(){return new Set(shelf("seen",[]));}
+  function markSeen(id){
+    const seen=seenChapters();seen.add(id);remember("seen",[...seen]);remember("last",id);
+  }
+
+  // The desk owns course navigation. The reader stays mounted behind it so a
+  // draft question, quiz or in-flight answer survives a visit to the desk.
+  function setSurface(reading){
+    desk.hidden=reading;stage.inert=!reading;
+    $s("backDesk").hidden=!reading;
+    for(const [id,on] of [["homeDesk",!reading&&!savedOnly],["homeBook",reading],["homeSaved",!reading&&savedOnly]]){
+      const button=$s(id);button.classList.toggle("on",on);
+      if(on)button.setAttribute("aria-current","page");else button.removeAttribute("aria-current");
+    }
+    paintNav();
+  }
+  function showDesk(saved=false){
+    savedOnly=saved;
+    $s("deskSearch").value="";
+    setSurface(false);renderDesk();desk.scrollTop=0;
+    $s("deskHeading").focus({preventScroll:true});
+  }
+  function bookmarkIcon(id){
+    const saved=shelf("saved",[]).includes(id);
+    const btn=el("button","ibtn");
+    btn.type="button";btn.setAttribute("aria-pressed",String(saved));
+    btn.append(icon(saved?"bookmark":"bookmark_border"));
+    return btn;
+  }
+  function toggleSaved(id){
+    const saved=new Set(shelf("saved",[]));
+    if(saved.has(id))saved.delete(id);else saved.add(id);
+    remember("saved",[...saved]);paintNav();renderDeskList();
+  }
+  function renderDeskList(){
+    const list=$s("deskList"),seen=seenChapters(),saved=new Set(shelf("saved",[]));
+    const query=$s("deskSearch").value.trim().toLowerCase();
+    list.replaceChildren();
+    const chapters=DATA?.chapters||[];
+    $s("visited").textContent=chapters.length?chapters.filter(c=>seen.has(c.id)).length+" of "+chapters.length+" opened":"";
+    chapters.forEach((c,i)=>{
+      if(savedOnly&&!saved.has(c.id))return;
+      if(![c.title,c.summary,...(c.key_ideas||[])].join(" ").toLowerCase().includes(query))return;
+      const row=el("div","chapter-row"),link=el("button","chapter-link");
+      link.type="button";link.dataset.chapter=c.id;
+      const number=el("span","chapter-index",String(i+1).padStart(2,"0"));
+      const copy=el("span","chapter-copy");copy.append(el("strong",null,c.title),el("span",null,c.summary));
+      link.append(number,copy);link.onclick=()=>readChapter(i);
+      const save=bookmarkIcon(c.id);
+      save.title=saved.has(c.id)?"Remove bookmark":"Bookmark chapter";
+      save.setAttribute("aria-label",save.title+" · "+c.title);
+      save.onclick=()=>{
+        toggleSaved(c.id);
+        const links=[...list.querySelectorAll(".chapter-link")];
+        (links.find(b=>b.dataset.chapter===c.id)?.nextElementSibling||links[0]||$s("deskSearch")).focus({preventScroll:true});
+      };
+      row.append(link,save);list.append(row);
+    });
+    if(!list.children.length)list.append(el("p","row-empty",query?"No chapters match your search.":savedOnly?"Use the bookmark beside a chapter to save it here.":"Chapters will appear here when the book is ready."));
+  }
+  function renderDesk(){
+    $s("deskHeading").textContent=savedOnly?"Bookmarks":"Study desk";
+    $s("deskHero").hidden=savedOnly;
+    $s("deskChapters").textContent=savedOnly?"Saved chapters":"Chapters";
+    $s("deskCourse").textContent=className();
+    const chapters=DATA?.chapters||[],last=chapters.findIndex(c=>c.id===shelf("last",null));
+    const ready=chapters.length>0;
+    $s("deskLabel").textContent=last>=0?"Continue reading":"Course book";
+    const state=DATA?.status||"building";
+    $s("deskStatus").textContent=ready?(last>=0?"Chapter "+(last+1)+" · "+chapters[last].title:chapters.length+" chapter"+(chapters.length===1?"":"s")+" from your course material"):
+      ({empty:"Your teacher hasn’t added any course material yet.",failed:"The chapters couldn’t be prepared.",error:DATA?.message||"Couldn’t load the book."}[state]||"Preparing your chapters…");
+    const start=$s("readNow"),retry=!ready&&state!=="building";
+    start.disabled=false;start.replaceChildren(document.createTextNode(retry?"Check again":last>=0?"Resume chapter":"Open book"),icon(retry?"refresh":"arrow_forward"));
+    start.onclick=()=>retry?openCourse(ACTIVE_CLASS):readChapter(last);
+    $s("homeBook").disabled=!ACTIVE_CLASS;
+    const select=$s("studyChapter");
+    select.closest("section").hidden=!ready||savedOnly;
+    select.replaceChildren(...chapters.map((c,i)=>new Option((i+1)+". "+c.title,String(i))));
+    select.value=String(Math.max(last,0));
+    const actions=$s("studyActions");actions.replaceChildren();
+    for(const kind of ["ask",...TOOLKITS]){
+      const b=el("button","study-action");b.type="button";b.dataset.kind=kind;
+      const copy=el("span");copy.append(el("strong",null,kind==="ask"?"Ask for help":TOOL_LABELS[kind]||kind),
+        el("small",null,kind==="ask"?"Explore a question":TOOL_HINTS[kind]));
+      b.append(icon(kind==="ask"?"chat_bubble_outline":TOOL_ICONS[kind]||"widgets"),copy,icon("chevron_right"));
+      b.onclick=()=>readChapter(Number(select.value),kind);
+      actions.append(b);
+    }
+    renderDeskList();
+  }
+  $s("deskDate").textContent=new Date().toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"});
+  $s("homeDesk").onclick=$s("backDesk").onclick=()=>showDesk();
+  $s("homeSaved").onclick=()=>showDesk(true);
+  $s("homeBook").onclick=()=>readChapter(-1);
+  $s("deskSearch").oninput=renderDeskList;
+  $s("savePage").onclick=()=>{if(currentChapter())toggleSaved(currentChapter().id);};
 
   // ---------- chapters ----------
   // Each chapter keeps two persistent pieces, its notes and its workspace, and
@@ -1716,38 +1854,49 @@
   function navigate(target){
     if(!BOOK||!DATA||DATA.status!=="ready")return;
     if(target.kind==="chapter"&&(target.index<0||target.index>=DATA.chapters.length))return;
+    const gen=CLASS_GEN;
     NAV_PENDING=target;
-    if(!NAV_RUNNING)runNav();
+    if(!NAV_RUNNING)NAV_RUNNING=runNav().finally(()=>{if(gen===CLASS_GEN)NAV_RUNNING=null;});
+    return NAV_RUNNING;
   }
   async function runNav(){
-    NAV_RUNNING=true;
-    try{
-      while(NAV_PENDING){
-        const target=NAV_PENDING;NAV_PENDING=null;
-        if(target.kind===VIEW.kind&&target.index===VIEW.index)continue;
-        if(VIEW.kind==="closed"||VIEW.kind==="search")continue;
-        const dir=viewOrder(target)>viewOrder(VIEW)?1:-1;
-        const [L,R]=facesFor(target);
-        closeAttachMenus();
-        setRibbon(false);
-        VIEW=target;paintNav();
-        await BOOK.turn(dir,L,R);
-        afterArrive();
-      }
-    }finally{NAV_RUNNING=false;}
+    const gen=CLASS_GEN;
+    while(gen===CLASS_GEN&&NAV_PENDING){
+      const target=NAV_PENDING;NAV_PENDING=null;
+      if(target.kind===VIEW.kind&&target.index===VIEW.index)continue;
+      if(VIEW.kind==="closed"||VIEW.kind==="search")continue;
+      const dir=viewOrder(target)>viewOrder(VIEW)?1:-1;
+      const [L,R]=facesFor(target);
+      closeAttachMenus();
+      setRibbon(false);
+      VIEW=target;paintNav();
+      await BOOK.turn(dir,L,R);
+      if(gen===CLASS_GEN)afterArrive();
+    }
   }
   function afterArrive(){
     setRibbon(VIEW.kind==="chapter");
     const rec=currentChapter();
     if(rec){markSeen(rec.id);loadHistory(rec);loadFiles(rec);showHint();}
+    if(!desk.hidden)renderDesk();
     BOOK.touch();
   }
   function paintNav(){
     $s("crumbCourse").textContent=className();
     $s("crumbNow").textContent=VIEW.kind==="chapter"&&DATA?DATA.chapters[VIEW.index].title:VIEW.kind==="contents"?"Contents":"Course book";
+    if(!desk.hidden)$s("crumbNow").textContent=savedOnly?"Bookmarks":"Study desk";
+    const save=$s("savePage");
+    save.hidden=!desk.hidden||VIEW.kind!=="chapter";
+    if(!save.hidden){
+      const saved=shelf("saved",[]).includes(DATA.chapters[VIEW.index].id);
+      save.setAttribute("aria-pressed",String(saved));
+      save.title=saved?"Remove bookmark":"Bookmark chapter";
+      save.setAttribute("aria-label",save.title);
+      save.firstElementChild.textContent=saved?"bookmark":"bookmark_border";
+    }
     const list=$s("chapterList");
     list.querySelectorAll(".chat-row").forEach(r=>{
-      const on=(r.dataset.view==="contents"&&VIEW.kind==="contents")||(VIEW.kind==="chapter"&&r.dataset.index===String(VIEW.index));
+      const on=desk.hidden&&VIEW.kind==="chapter"&&r.dataset.index===String(VIEW.index);
       r.classList.toggle("on",on);
       const b=r.querySelector("button");if(on)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");
     });
@@ -1761,10 +1910,10 @@
     const row=(label,data,i)=>{
       const r=el("div","chat-row");Object.assign(r.dataset,data);
       const b=el("button",null,label);b.type="button";b.title=label;
-      b.onclick=()=>navigate(data.view==="contents"?{kind:"contents"}:{kind:"chapter",index:+data.index});
+      b.onclick=()=>readChapter(+data.index);
       r.appendChild(b);r.style.setProperty("--i",i);list.appendChild(r);
     };
-    row("Contents",{view:"contents"},0);
+
     DATA.chapters.forEach((c,i)=>row((i+1)+". "+c.title,{view:"chapter",index:String(i)},i+1));
     paintNav();
   }
@@ -1788,7 +1937,7 @@
   }
 
   document.addEventListener("keydown",e=>{
-    if(e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey)return;
+    if(!desk.hidden||e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey)return;
     if(!$s("joinGate").classList.contains("hidden")||!$s("tut").classList.contains("hidden"))return;
     const t=e.target;if(t&&(t.closest&&t.closest("input,textarea,select,[contenteditable],.learning-tool,.cs-panel,[role=dialog]")))return;
     if(!DATA||DATA.status!=="ready")return;
@@ -1855,63 +2004,82 @@
     writeCache(id,d);
     if(same&&!force){DATA.updated=d.updated;DATA.refreshing=false;return;}
     DATA=d;FACES.contents=null;FACES.chapters={};
-    renderChapterList();
+    if(!desk.hidden)renderDesk();
     if(VIEW.kind==="contents"||VIEW.kind==="chapter"){
       const [L,R]=facesFor({kind:"contents"});
-      VIEW={kind:"contents"};paintNav();setRibbon(false);
+      VIEW={kind:"contents"};renderChapterList();paintNav();setRibbon(false);
       await BOOK.show(L,R);
     }
   }
 
-  async function openCourse(id,opts={}){
+  async function openCourse(id){
     const gen=++CLASS_GEN;
-    clearInterval(searchTimer);caption("");
-    NAV_PENDING=null;
-    if(BOOK){BOOK.destroy();BOOK=null;}
+    clearInterval(searchTimer);caption("");NAV_PENDING=null;NAV_RUNNING=null;
+    BOOK?.destroy();BOOK=null;
     setRibbon(false);
-    const cached=readCache(id);
-    DATA=cached;FACES={chapters:{}};VIEW={kind:"closed"};
-    renderChapterList();paintNav();
-    BOOK=ChronosBook.create(stage,{onLayout:onBookLayout,renderer:new URLSearchParams(location.search).get("book")||undefined});
-    placeChrome();
-    FACES.cover=buildCover();FACES.endpaper=buildEndpaper();FACES.search=buildSearch();
-    const first=opts.first||!localStorage.getItem(openedKey(id));
-    const live=settleBook(id,gen);
-
-    if(!first&&cached){
-      // Returning: the cover opens straight onto the contents, then the chapters refresh quietly.
-      const {L,R}=FACES.contents=buildContents();
-      BOOK.closed(FACES.cover,L);
-      await wait(180);
-      if(gen!==CLASS_GEN)return;
-      VIEW={kind:"contents"};paintNav();
-      await BOOK.open(R,{quick:true});
-      if(gen!==CLASS_GEN)return;
-      afterArrive();
-      live.then(d=>{if(gen===CLASS_GEN)refreshBook(false,d);});
+    DATA=readCache(id);FACES={chapters:{}};VIEW={kind:"closed"};
+    renderChapterList();showDesk();
+    liveBook=settleBook(id,gen);
+    const result=await liveBook;
+    if(gen!==CLASS_GEN||BOOK)return;
+    if(DATA&&result.status==="error"){
+      $s("deskStatus").textContent="Showing the saved book. Couldn’t check for updates.";
       return;
     }
+    DATA=result;
+    if(result.status==="ready")writeCache(id,result);
+    if(result.status==="empty")try{localStorage.removeItem(cacheKey(id));}catch{}
+    renderChapterList();renderDesk();
+    const preview=new URLSearchParams(location.search).get("chapter");
+    if(IS_TEACHER&&preview&&gen===1&&new URLSearchParams(location.search).get("course")===id){
+      const index=DATA.chapters?.findIndex(c=>c.id===preview);
+      if(index>=0)readChapter(index);
+    }
+  }
 
-    BOOK.closed(FACES.cover,FACES.endpaper);
-    searchSay(first?["Opening the book…"]:["Opening…"]);
-    await wait(first?650:180);
-    if(gen!==CLASS_GEN)return;
-    searchSay(["Looking for your chapters","Preparing your course book","Your chapters will open here when they’re ready."]);
-    VIEW={kind:"search"};
-    await BOOK.open(FACES.search,{quick:!first});
-    if(gen!==CLASS_GEN)return;
-    const ready=live.then(d=>{if(gen===CLASS_GEN)DATA=d;return d;});
-    await BOOK.riffle(ready);
-    if(gen!==CLASS_GEN)return;
-    await arriveFromSearch(id,gen);
+  async function readChapter(index,action){
+    const id=ACTIVE_CLASS,gen=CLASS_GEN;
+    const target=index<0?{kind:"contents"}:{kind:"chapter",index};
+    setSurface(true);stage.focus({preventScroll:true});
+    if(!BOOK){
+      const book=BOOK=ChronosBook.create(stage,{onLayout:onBookLayout,renderer:new URLSearchParams(location.search).get("book")||undefined});
+      placeChrome();
+      FACES.cover=buildCover();FACES.endpaper=buildEndpaper();FACES.search=buildSearch();
+      if(DATA?.status==="ready"){
+        const [L,R]=facesFor(target);
+        await book.closed(FACES.cover,L||FACES.endpaper);
+        if(gen!==CLASS_GEN)return;
+        VIEW=target;paintNav();
+        await book.open(R,{quick:true});
+        if(gen!==CLASS_GEN)return;
+        afterArrive();
+        liveBook.then(d=>{if(gen===CLASS_GEN&&d!==DATA)refreshBook(false,d);});
+      }else{
+        book.closed(FACES.cover,FACES.endpaper);
+        searchSay(["Looking for your chapters","Preparing your course book","Your chapters will open here when they’re ready."]);
+        VIEW={kind:"search"};
+        await book.open(FACES.search,{quick:true});
+        if(gen!==CLASS_GEN)return;
+        await book.riffle(liveBook.then(d=>{if(gen===CLASS_GEN)DATA=d;}));
+        if(gen===CLASS_GEN)await arriveFromSearch(id,gen);
+        return;
+      }
+    }else{
+      await navigate(target);
+    }
+    if(gen!==CLASS_GEN||!desk.hidden||!action||VIEW.kind!=="chapter"||VIEW.index!==index)return;
+    const rec=currentChapter();
+    if(action==="ask"){rec.ta.focus({preventScroll:true});rec.ta.scrollIntoView({block:"center"});}
+    else if(TOOLKITS.includes(action))runActivity(rec,{type:action,topic:rec.title});
   }
 
   async function arriveFromSearch(id,gen){
     clearInterval(searchTimer);caption("");
     const d=DATA||{status:"error"};
+    if(!desk.hidden)renderDesk();
     if(d.status==="ready"&&d.chapters.length){
       writeCache(id,d);
-      try{localStorage.setItem(openedKey(id),"1");}catch(e){}
+
       FACES.search._line.textContent="Found "+d.chapters.length+" chapter"+(d.chapters.length===1?"":"s")+".";
       searchActions([]);FACES.search.classList.add("settled");
       renderChapterList();
@@ -1947,8 +2115,9 @@
     // The search page itself turns over onto the contents.
     const {L,R}=FACES.contents=buildContents();
     VIEW={kind:"contents"};paintNav();
+    const gen=CLASS_GEN;
     await BOOK.turn(1,L,R);
-    afterArrive();
+    if(gen===CLASS_GEN)afterArrive();
   }
 
   // Spread <-> single page: rebuild the faces for the new layout, no animation.
@@ -1972,7 +2141,7 @@
     const result=pending?await pending:null;
     if(result&&result.error)throw result.error;
     CLASSES=result?result.value:await Chronos.listClasses();
-    let pick=localStorage.getItem(CLASS_KEY);
+    let pick=IS_TEACHER?new URLSearchParams(location.search).get("course")||localStorage.getItem("chronos_teacher_class")||localStorage.getItem(CLASS_KEY):localStorage.getItem(CLASS_KEY);
     if(!CLASSES.find(c=>c.id===pick))pick=CLASSES.length?CLASSES[0].id:null;
     ACTIVE_CLASS=pick;
     if(ACTIVE_CLASS)localStorage.setItem(CLASS_KEY,ACTIVE_CLASS);
@@ -1984,6 +2153,7 @@
   async function switchClass(id){
     if(!id||id===ACTIVE_CLASS)return;
     ACTIVE_CLASS=id;localStorage.setItem(CLASS_KEY,id);syncToolkits();
+    if(IS_TEACHER)localStorage.setItem("chronos_teacher_class",id);
     await openCourse(id);
   }
 
@@ -2026,8 +2196,7 @@
       await loadClasses();
       ACTIVE_CLASS=cls.id;localStorage.setItem(CLASS_KEY,cls.id);paintClassSwitcher();syncToolkits();
       $s("joinGate").classList.add("hidden");
-      // A first visit to a course always gets the full opening.
-      openCourse(cls.id,{first:true});
+      openCourse(cls.id);
     }catch(e){
       showErr((e&&e.message)||"That code didn't work. Check it and try again.");
     }
@@ -2042,6 +2211,7 @@
     $s("joinAnotherBtn").classList.toggle("hidden",role==="teacher");
   }
   function showPageError(message){
+    desk.hidden=true;stage.inert=false;
     const p=$s("pageError");p.textContent=message||"Sign-in required";p.classList.remove("hidden");
     const sk=$s("chapterSkel");if(sk)sk.remove();
   }
@@ -2112,7 +2282,7 @@
     const TITLE="Quick tour";
     const KEY="chronos_tut_student_v3";
     const STEPS=[
-      {icon:"menu_book",title:"Your course is a book",text:"Each chapter is written from the material your teacher shared. Open one from the contents, the sidebar, or with the arrow keys."},
+      {icon:"menu_book",title:"Start at your study desk",text:"Search the chapters, bookmark one to revisit, or open the course book. The desk remembers your last chapter on this device."},
       {icon:"help",title:"Ask on the page",text:"Stuck on a chapter? Ask about it on its right-hand page. Each question gets one answer, kept on that page."},
       {icon:"edit_note",title:"Practise",text:"When your teacher turns them on, quizzes, flashcards and more are under Practise. Attach your own work with the paper clip."},
       {icon:"bookmark",title:"Back to contents",text:"The ribbon at the top of the book always takes you back to the contents."},

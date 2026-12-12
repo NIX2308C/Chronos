@@ -15,6 +15,7 @@
 <link href="settings.css?v=ink2" rel="stylesheet"/>
 <link href="mobile.css?v=ink2" rel="stylesheet"/>
 <link href="ink.css?v=ink11" rel="stylesheet"/>
+<link href="desk.css?v=1" rel="stylesheet"/>
 <link href="manifest.json" rel="manifest"/>
 <!-- The manifest carries one theme_color; these two let a browser follow the
      page's own light/dark tokens. A TWA reads the manifest, so its status bar
@@ -55,7 +56,7 @@
       <nav class="side-nav" aria-label="Sections">
         <a class="nav-link on" href="/teacher" aria-current="page" data-drawer-close><span class="msym">folder_open</span>Course material</a>
         <a class="nav-link" href="/teacher-stats" data-drawer-close><span class="msym">insights</span>Analytics</a>
-        <a class="nav-link" href="/student" data-drawer-close><span class="msym">chat</span>Preview as student</a>
+        <a class="nav-link" href="/student" data-drawer-close><span class="msym">menu_book</span>Preview as student</a>
       </nav>
     </div>
 
@@ -92,76 +93,89 @@
 
     <div id="page" class="page" data-scroll>
     <div class="page-inner" data-transition-content>
+      <section class="valley studio" aria-labelledby="teacherTitle">
+        <div class="valley-copy">
+          <span class="eyebrow">Teacher workspace</span>
+          <h2 id="teacherTitle">Course book</h2>
+          <p id="bookStatus" role="status">Checking chapters…</p>
+          <a class="kbtn" href="/student" id="previewBook">Preview as student <span aria-hidden="true" class="msym">arrow_forward</span></a>
+          <button class="kbtn" id="createFirst" type="button" hidden>Create a course</button>
+        </div>
+        <img class="folio-art" src="icons/folio.svg?v=1" alt=""/>
+      </section>
 
       <div class="seg teacher-tabs" role="tablist" aria-label="Course material sections">
         <button type="button" role="tab" data-teacher-tab="material" aria-selected="true">Material</button>
         <button type="button" role="tab" data-teacher-tab="rules" aria-selected="false">Tutor rules</button>
-        <button type="button" role="tab" data-teacher-tab="tools" aria-selected="false">Toolkits</button>
+        <button type="button" role="tab" data-teacher-tab="tools" aria-selected="false">Activities</button>
       </div>
 
       <!-- Material -->
       <div class="stack" data-teacher-pane="material">
-        <div id="dropzone" class="dropzone">
-          <span class="dropzone-ico" aria-hidden="true"><span class="msym">cloud_upload</span></span>
-          <span class="dropzone-text">
-            <strong>Drop files here to add them to this course</strong>
-            <span>PDF, Word, text, Markdown or CSV. Docent answers students from what you add.</span>
-          </span>
-          <button id="browseBtn" class="kbtn kbtn-ghost" type="button">Browse files</button>
-        </div>
-
-        <div id="uploadCard" class="card upload-card hidden" role="status" aria-live="polite">
-          <div class="upload-top"><span id="uploadName" class="trunc"></span><span id="uploadStage"></span></div>
-          <div class="upload-track"><div id="uploadBar"></div></div>
-        </div>
-
-        <section class="card">
-          <div class="card-hd">
-            <h2 class="card-title">Documents</h2>
-            <span id="docCount" class="card-count"></span>
+        <div class="stack material-files">
+          <div id="dropzone" class="dropzone">
+            <span class="dropzone-ico" aria-hidden="true"><span class="msym">cloud_upload</span></span>
+            <span class="dropzone-text">
+              <strong>Drop files here to add them to this course</strong>
+              <span>PDF, Word, text, Markdown or CSV. Docent answers students from what you add.</span>
+            </span>
+            <button id="browseBtn" class="kbtn kbtn-ghost" type="button">Browse files</button>
           </div>
-          <div id="docTools" class="list-tools hidden">
-            <input id="docSearch" class="fld" type="search" placeholder="Search documents" aria-label="Search documents"/>
-            <select id="docSort" class="fld" aria-label="Sort documents"><option value="new">Newest</option><option value="old">Oldest</option><option value="name">Name</option><option value="size">Largest</option></select>
-          </div>
-          <div class="card-body">
-            <div id="docsList" class="rows"></div>
-            <button id="docsMore" class="more-btn hidden" type="button"></button>
-            <p id="docsEmpty" class="row-empty hidden">No documents yet.</p>
-            <p id="docsNote" class="notice hidden">This course has more chunks than the list can fetch, so the counts above are partial.</p>
-          </div>
-        </section>
 
-        <section class="card" id="bookCard">
-          <div class="card-hd">
-            <div>
-              <h2 class="card-title">Course book</h2>
-              <p class="card-sub">Students study this course as a book of chapters written from your documents. It updates by itself when the documents change.</p>
+          <div id="uploadCard" class="card upload-card hidden" role="status" aria-live="polite">
+            <div class="upload-top"><span id="uploadName" class="trunc"></span><span id="uploadStage"></span></div>
+            <div class="upload-track"><div id="uploadBar"></div></div>
+          </div>
+
+          <section class="card">
+            <div class="card-hd">
+              <h2 class="card-title">Documents</h2>
+              <span id="docCount" class="card-count"></span>
             </div>
-            <button id="bookRebuildBtn" class="kbtn kbtn-ghost" type="button">Rebuild chapters</button>
-          </div>
-          <div class="card-body">
-            <p id="bookStatus" class="row-empty" role="status" aria-live="polite">Checking…</p>
-            <ol id="bookChapters" class="book-chapters"></ol>
-          </div>
-        </section>
-
-        <section class="card">
-          <div class="card-hd">
-            <div>
-              <h2 class="card-title">Try a question</h2>
-              <p class="card-sub">Ask what a student might, and see the answer they would get from this course.</p>
+            <div id="docTools" class="list-tools hidden">
+              <input id="docSearch" class="fld" type="search" placeholder="Search documents" aria-label="Search documents"/>
+              <select id="docSort" class="fld" aria-label="Sort documents"><option value="new">Newest</option><option value="old">Oldest</option><option value="name">Name</option><option value="size">Largest</option></select>
             </div>
-          </div>
-          <div class="card-body">
-            <form id="probeForm" class="probe-form">
-              <label for="probeInput" class="sr-only-ink">Ask a question as a student would</label>
-              <input id="probeInput" type="text" class="fld" placeholder="Ask a question&hellip;" autocomplete="off"/>
-              <button id="probeBtn" type="submit" class="sendbtn" aria-label="Ask"><span class="msym fill">arrow_upward</span></button>
-            </form>
-            <div id="probeResult" class="probe-result hidden" aria-live="polite"></div>
-          </div>
-        </section>
+            <div class="card-body">
+              <div id="docsList" class="rows"></div>
+              <button id="docsMore" class="more-btn hidden" type="button"></button>
+              <p id="docsEmpty" class="row-empty hidden">No documents yet.</p>
+              <p id="docsNote" class="notice hidden">This course has more chunks than the list can fetch, so the counts above are partial.</p>
+            </div>
+          </section>
+
+        </div>
+        <div class="stack material-review">
+          <section class="card" id="bookCard">
+            <div class="card-hd">
+              <div>
+                <h2 class="card-title">Chapters</h2>
+              </div>
+              <button id="bookRebuildBtn" class="kbtn kbtn-ghost" type="button">Rebuild</button>
+            </div>
+            <div class="card-body">
+              <p class="card-sub">Changes to documents update the book automatically. Select a chapter to preview it.</p>
+              <ol id="bookChapters" class="book-chapters"></ol>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-hd">
+              <div>
+                <h2 class="card-title">Try a question</h2>
+                <p class="card-sub">Ask what a student might, and see the answer they would get from this course.</p>
+              </div>
+            </div>
+            <div class="card-body">
+              <form id="probeForm" class="probe-form">
+                <label for="probeInput" class="sr-only-ink">Ask a question as a student would</label>
+                <input id="probeInput" type="text" class="fld" placeholder="Ask a question&hellip;" autocomplete="off"/>
+                <button id="probeBtn" type="submit" class="sendbtn" aria-label="Ask"><span class="msym fill">arrow_upward</span></button>
+              </form>
+              <div id="probeResult" class="probe-result hidden" aria-live="polite"></div>
+            </div>
+          </section>
+        </div>
       </div>
 
       <!-- Tutor rules -->
@@ -214,7 +228,7 @@
         <section class="card">
           <div class="card-hd">
             <div>
-              <h2 class="card-title">Toolkits</h2>
+              <h2 class="card-title">Learning activities</h2>
               <p class="card-sub">Learning activities students can create from your material.</p>
             </div>
             <span id="savedTools" class="saved-pill" role="status" aria-live="polite"></span>
@@ -308,6 +322,8 @@
 
   function paintHeader(){
     const c=activeClassObj();
+    $("teacherTitle").textContent=c?"Course book":"Create your first course";
+    $("previewBook").hidden=!c;$("createFirst").hidden=!!c;
     loadBook(true);
     $("deleteClassBtn").classList.toggle("hidden",!c);
     $("copyBtn").classList.toggle("hidden",!(c&&c.join_code));
@@ -323,7 +339,7 @@
     }
   }
 
-  // Course book: the chapters students see, written in the background from the documents.
+  // Course book: the chapters students see, generated when material changes.
   let BOOK_FOR=null,BOOK_TIMER=null,BOOK_GEN=0;
   function paintBook(d){
     const st=$("bookStatus"),ol=$("bookChapters");ol.replaceChildren();
@@ -333,13 +349,20 @@
       building:"Writing the chapters from your documents…",empty:"Upload documents and the chapters will be written from them.",
       failed:"The chapters couldn't be written. Try rebuilding."}[d&&d.status]||((d&&d.message)||"Couldn't load the course book.");
     st.textContent=d&&d.refreshing?text+" · updating for new material…":text;
-    chapters.forEach(c=>{const li=document.createElement("li");li.textContent=c.title;ol.appendChild(li);});
+    if(!ACTIVE_CLASS)st.textContent="Add a course, then upload documents to create its book.";
+    chapters.forEach(c=>{
+      const li=document.createElement("li"),link=document.createElement("a");
+      link.href="/student?chapter="+encodeURIComponent(c.id)+"&course="+encodeURIComponent(ACTIVE_CLASS);
+      link.textContent=c.title;
+      li.append(link);ol.append(li);
+    });
     $("bookRebuildBtn").disabled=!ACTIVE_CLASS||!!(d&&(d.status==="building"||d.refreshing||d.status==="empty"));
   }
   async function loadBook(force){
     const id=ACTIVE_CLASS;
-    if(!id){paintBook({status:"empty"});return;}
+    if(!id){++BOOK_GEN;clearTimeout(BOOK_TIMER);paintBook({status:"empty"});return;}
     if(!force&&id===BOOK_FOR)return;
+    if(BOOK_FOR!==id){$("bookStatus").textContent="Checking chapters…";$("bookChapters").replaceChildren();$("bookRebuildBtn").disabled=true;}
     BOOK_FOR=id;const gen=++BOOK_GEN;clearTimeout(BOOK_TIMER);
     let d;
     try{d=await Chronos.apiJson("/course-book?class_id="+encodeURIComponent(id),undefined,"GET");}
@@ -350,12 +373,14 @@
   }
   $("bookRebuildBtn").onclick=async()=>{
     if(!ACTIVE_CLASS)return;
+    const id=ACTIVE_CLASS;
+    ++BOOK_GEN;clearTimeout(BOOK_TIMER);
     $("bookRebuildBtn").disabled=true;
+    $("bookStatus").textContent="Rebuilding chapters…";
     try{
-      await Chronos.apiJson("/course-book/rebuild",{class_id:ACTIVE_CLASS});
-      paintBook({status:"building"});
-      BOOK_TIMER=setTimeout(()=>loadBook(true),3000);
-    }catch(e){showToast(e.message,false);$("bookRebuildBtn").disabled=false;}
+      await Chronos.apiJson("/course-book/rebuild",{class_id:id});
+    }catch(e){showToast(e.message,false);}
+    finally{if(id===ACTIVE_CLASS)loadBook(true);}
   };
 
   async function pickClass(id){
@@ -434,14 +459,33 @@
   });
   $("setHints").addEventListener("change",()=>autosave("hint_strength",$("setHints").value,"savedRules"));
 
-  let TEACHER_TAB=localStorage.getItem("chronos-teacher-tab")||"material";
+  let TEACHER_TAB=location.hash==="#material"?"material":localStorage.getItem("chronos-teacher-tab")||"material";
   if(!["material","rules","tools"].includes(TEACHER_TAB))TEACHER_TAB="material";
   function paintTeacherTab(){
     document.querySelectorAll("[data-teacher-pane]").forEach(el=>el.classList.toggle("hidden",el.dataset.teacherPane!==TEACHER_TAB));
-    document.querySelectorAll("[data-teacher-tab]").forEach(el=>el.setAttribute("aria-selected",String(el.dataset.teacherTab===TEACHER_TAB)));
+    teacherTabs.forEach(el=>{
+      const current=el.dataset.teacherTab===TEACHER_TAB;
+      el.setAttribute("aria-selected",String(current));el.tabIndex=current?0:-1;
+    });
   }
-  document.querySelectorAll("[data-teacher-tab]").forEach(btn=>btn.onclick=()=>{TEACHER_TAB=btn.dataset.teacherTab;localStorage.setItem("chronos-teacher-tab",TEACHER_TAB);paintTeacherTab();});
+  const teacherTabs=[...document.querySelectorAll("[data-teacher-tab]")];
+  teacherTabs.forEach((btn,i)=>{
+    const key=btn.dataset.teacherTab;
+    const pane=document.querySelector('[data-teacher-pane="'+key+'"]');
+    btn.id="tab-"+key;pane.id="panel-"+key;
+    btn.setAttribute("aria-controls",pane.id);
+    pane.setAttribute("role","tabpanel");pane.setAttribute("aria-labelledby",btn.id);
+    btn.onclick=()=>{TEACHER_TAB=key;localStorage.setItem("chronos-teacher-tab",key);paintTeacherTab();};
+    btn.onkeydown=e=>{
+      const next={ArrowLeft:i-1,ArrowRight:i+1,Home:0,End:teacherTabs.length-1}[e.key];
+      if(next===undefined)return;
+      e.preventDefault();
+      const tab=teacherTabs[(next+teacherTabs.length)%teacherTabs.length];
+      tab.focus();tab.click();
+    };
+  });
 
+  $("createFirst").onclick=()=>newClass();
   async function newClass(){
     const name=await chronosPrompt("Name your course (e.g. 'Physics 101'):");
     if(!name||!name.trim())return;

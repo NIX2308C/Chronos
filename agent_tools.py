@@ -39,10 +39,9 @@ VISIBLE = {SEARCH_COURSE, WEB_SEARCH, CALCULATE}
 RESULT_CHARS = 3500
 
 
-def declarations(web_enabled, first_message=False, can_end=True):
+def declarations(web_enabled, first_message=False):
     """Declarations for the tutor's tools. Web search only when the course allows it,
-    renaming only on a conversation's first message, ending only where the chat can end
-    (a course-book chapter's help card never does)."""
+    renaming only on a conversation's first message."""
     def tool(name, *params):
         return {"name": name, "alone": name not in SIDE,
                 "description": prompts.get("tools/%s/description" % name),
@@ -52,9 +51,8 @@ def declarations(web_enabled, first_message=False, can_end=True):
     tools = [tool(SEARCH_COURSE, "query")]
     if web_enabled:
         tools.append(tool(WEB_SEARCH, "query"))
-    tools += [tool(GET_DATETIME), tool(CALCULATE, "expression"), tool(MARK_GAP, "topic")]
-    if can_end:
-        tools.append(tool(END_CONVERSATION, "reason"))
+    tools += [tool(GET_DATETIME), tool(CALCULATE, "expression"), tool(MARK_GAP, "topic"),
+              tool(END_CONVERSATION, "reason")]
     if first_message:
         tools.append(tool(RENAME_CHAT, "title"))
     return tools

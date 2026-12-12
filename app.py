@@ -12,7 +12,7 @@ import zipfile
 from datetime import datetime, timezone
 from functools import wraps
 from collections import deque
-from threading import Lock
+from threading import Lock, Thread
 from dotenv import load_dotenv
 from flask import Flask, Response, request, jsonify, send_from_directory, redirect, stream_with_context
 from flask_cors import CORS
@@ -498,6 +498,7 @@ MANIFEST_OUTLINE_CHARS = 1800
 MANIFEST_TTL = 30
 _manifest_cache = {}
 _manifest_lock = Lock()
+_manifest_building = set()
 
 # Caps for what /rules hands the teacher's material page. Typed rules and file
 # chunks share a namespace, so they're fetched as two separate filtered queries:
@@ -985,13 +986,8 @@ def remove_manifest_docs(class_id, vector_ids):
             {"manifest.docs.%s" % b: firestore.DELETE_FIELD for b in bases})
     except Exception:
         logger.exception("Could not update the course outline after a delete.")
-        return
     with _manifest_lock:
         _manifest_cache.pop(class_id, None)
-    try:
-        start_book_build(class_id, backfill=False)
-    except Exception:
-        logger.exception("Could not refresh the course book after a delete.")
 
 
 def load_course_manifest(class_id):
@@ -1009,15 +1005,6 @@ def load_course_manifest(class_id):
     except Exception:
         logger.exception("Could not read the course outline for %s", class_id)
         return []
-    docs = _manifest_docs(raw)
-    with _manifest_lock:
-        if len(_manifest_cache) > 500:
-            _manifest_cache.clear()
-        _manifest_cache[class_id] = (docs, now + MANIFEST_TTL)
-    return docs
-
-
-def _manifest_docs(raw):
     docs = []
     for base_id, entry in (raw or {}).items():
         if isinstance(entry, dict):
@@ -1026,6 +1013,10 @@ def _manifest_docs(raw):
             clean["added"] = _ts_seconds(entry.get("added"))
             docs.append(clean)
     docs.sort(key=lambda d: d["added"])
+    with _manifest_lock:
+        if len(_manifest_cache) > 500:
+            _manifest_cache.clear()
+        _manifest_cache[class_id] = (docs, now + MANIFEST_TTL)
     return docs
 
 
@@ -1059,280 +1050,28 @@ def manifest_outline(docs):
     return "\n".join(lines)
 
 
-def rebuild_manifest(class_id, count):
-    """Prepare a complete legacy outline before making any of it visible."""
-    resp = pinecone_index.query(
-        vector=[0.0] * EMBED_DIM, top_k=min(count, 1000), include_metadata=True,
-        namespace=class_id, filter={"source": {"$exists": True}})
-    groups = {}
-    for m in resp["matches"]:
-        meta = m.get("metadata") or {}
-        base = str(m["id"]).rsplit("_", 1)[0]
-        groups.setdefault(base, {"source": meta.get("source") or "Document", "chunks": []})
-        groups[base]["chunks"].append((meta.get("chunk") or 0, str(meta.get("text") or "")))
-    entries = {}
-    for base, group in groups.items():
-        ordered = [text for _, text in sorted(group["chunks"], key=lambda pair: pair[0])]
-        entries[base] = dict(summarize_document(group["source"], ordered), added=firestore.SERVER_TIMESTAMP)
-    if not entries:
-        raise ValueError("No material returned for the legacy outline")
-    return entries
-
-
-# ---------- course book ----------
-#
-# A material request builds the shared book before returning. The class document
-# holds both the outline and the lease so a transaction can compare them atomically.
-# Only /chat retrieval supplies facts for help answers.
-
-BOOK_MIN_CHAPTERS = 3
-BOOK_MAX_CHAPTERS = 12
-BOOK_EXCERPT_TOPICS = 8
-BOOK_EXCERPT_CHARS = 9000
-BOOK_RETRY_AFTER = 600
-BOOK_LEASE_SECONDS = 900
-
-BOOK_SCHEMA = {
-    "type": "object",
-    "properties": {"chapters": {
-        "type": "array", "minItems": 0, "maxItems": BOOK_MAX_CHAPTERS,
-        "items": {"type": "object", "properties": {
-            "title": {"type": "string"},
-            "summary": {"type": "string"},
-            "key_ideas": {"type": "array", "items": {"type": "string"}},
-            "questions": {"type": "array", "items": {"type": "string"}},
-            "sources": {"type": "array", "items": {"type": "string"}},
-        }, "required": ["title", "summary", "key_ideas", "questions", "sources"]},
-    }},
-    "required": ["chapters"],
-}
-
-_CHAPTER_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$")
-
-
-def _one_line(value, cap):
-    return " ".join(str(value or "").split())[:cap]
-
-
-def book_key(docs):
-    """Changes whenever a document is added, removed or re-summarized."""
-    raw = "|".join(sorted("%s:%s" % (d.get("id"), d.get("summary")) for d in docs))
-    return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:16]
-
-
-def chapter_slug(title, taken):
-    base = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:40].strip("-") or "chapter"
-    slug, n = base, 2
-    while slug in taken:
-        slug = "%s-%d" % (base, n)
-        n += 1
-    taken.add(slug)
-    return slug
-
-
-def clean_book(raw, known_sources=()):
-    """Bound and tidy the model's chapters. Ids are made here, never by the model."""
-    known = {s.lower(): s for s in known_sources}
-    chapters, taken, seen_titles = [], set(), set()
-    items = raw.get("chapters") if isinstance(raw, dict) else None
-    for ch in items if isinstance(items, list) else []:
-        if not isinstance(ch, dict):
-            continue
-        title = _one_line(ch.get("title"), 80).strip(" .:-")
-        if not title or title.lower() in seen_titles:
-            continue
-        seen_titles.add(title.lower())
-
-        def strings(key, cap, limit):
-            vals = ch.get(key) if isinstance(ch.get(key), list) else []
-            out = []
-            for v in vals:
-                v = _one_line(v, cap)
-                if v and v not in out:
-                    out.append(v)
-            return out[:limit]
-
-        sources = []
-        for s in strings("sources", 200, 6):
-            match = known.get(s.lower())
-            if match and match not in sources:
-                sources.append(match)
-        chapters.append({
-            "id": chapter_slug(title, taken),
-            "title": title,
-            "summary": _one_line(ch.get("summary"), 600),
-            "key_ideas": strings("key_ideas", 220, 6),
-            "questions": [q if q.endswith("?") else q + "?" for q in strings("questions", 160, 4)],
-            "sources": sources,
-        })
-        if len(chapters) >= BOOK_MAX_CHAPTERS:
-            break
-    return chapters
-
-
-def _book_excerpts(class_id, docs):
-    """A few real excerpts per outline topic, so chapters follow the material and
-    not just its file names. Best effort: no excerpts still gives a usable book."""
-    out, used, seen = [], 0, set()
-    for topic in manifest_topics(docs, BOOK_EXCERPT_TOPICS):
-        try:
-            found = pinecone_index.query(vector=embed(topic), top_k=2, include_metadata=True,
-                                         namespace=class_id, filter={"source": {"$exists": True}})
-        except Exception:
-            logger.info("Course book: no excerpts for %r", topic)
-            continue
-        for m in found.get("matches") or []:
-            meta = m.get("metadata") or {}
-            text = _one_line(meta.get("text"), 900)
-            if not text or text in seen:
-                continue
-            seen.add(text)
-            line = "[%s] %s" % (_one_line(meta.get("source") or "Document", 120), text)
-            if used + len(line) > BOOK_EXCERPT_CHARS:
-                return "\n\n".join(out)
-            out.append(line)
-            used += len(line)
-    return "\n\n".join(out)
-
-
-def _book_ref(class_id):
-    return db.collection("Classes").document(class_id)
-
-
-def _book_inputs(snapshot):
-    data = snapshot.to_dict() or {}
-    docs = _manifest_docs((data.get("manifest") or {}).get("docs"))
-    return docs, data.get("book") or {}
-
-
-def _book_pending(book, key):
-    return book.get("lease_key") == key and (book.get("lease_until") or 0) > time.time()
-
-
-def _book_needed(book, key):
-    if book.get("key") == key and "chapters" in book:
-        return False
-    recent = time.time() - (book.get("failed_at") or 0) < BOOK_RETRY_AFTER
-    return not (book.get("error") and book.get("failed_key", key) == key and recent)
-
-
-def start_book_build(class_id, *, force=False, backfill=True):
-    """Claim and finish within the active HTTP request, including on Cloud Run."""
-    ref = _book_ref(class_id)
-    owner = secrets.token_hex(16)
-
-    @firestore.transactional
-    def claim(tx):
-        snap = ref.get(transaction=tx)
-        docs, book = _book_inputs(snap)
-        key = book_key(docs)
-        if not snap.exists or _book_pending(book, key) or (not force and not _book_needed(book, key)):
-            return None
-        tx.update(ref, {"book.lease_owner": owner, "book.lease_key": key,
-                        "book.lease_until": time.time() + BOOK_LEASE_SECONDS})
-        return docs, backfill and "manifest" not in (snap.to_dict() or {})
-
-    @firestore.transactional
-    def install_outline(tx, entries):
-        docs, book = _book_inputs(ref.get(transaction=tx))
-        if docs or book.get("lease_owner") != owner:
-            return None
-        docs = _manifest_docs(entries)
-        tx.update(ref, {"manifest.docs": entries, "book.lease_key": book_key(docs)})
-        return docs
-
-    @firestore.transactional
-    def publish(tx, key, result):
-        snap = ref.get(transaction=tx)
-        docs, book = _book_inputs(snap)
-        if book.get("lease_owner") != owner:
+def rebuild_manifest(class_id):
+    """Backfill the outline for a course uploaded before outlines existed."""
+    try:
+        count = class_vector_count(class_id)
+        if not count:
             return
-        changes = {"lease_owner": None, "lease_key": None, "lease_until": None}
-        if book_key(docs) == key:
-            changes.update(result)
-        tx.update(ref, {"book." + k: v for k, v in changes.items()})
-
-    claimed = claim(db.transaction())
-    if claimed is None:
-        return False
-    docs, legacy = claimed
-    key = book_key(docs)
-    try:
-        # Only legacy courses need the index. It may still report deleted files.
-        if not docs and legacy and (count := class_vector_count(class_id)):
-            entries = rebuild_manifest(class_id, count)
-            docs = install_outline(db.transaction(), entries)
-            if docs is None:
-                return False
-            with _manifest_lock:
-                _manifest_cache.pop(class_id, None)
-            key = book_key(docs)
-        chapters = build_course_book(class_id, docs) if docs else []
-        result = {"chapters": chapters, "key": key, "updated": firestore.SERVER_TIMESTAMP,
-                  "error": None, "failed_key": None, "failed_at": None}
-    except Exception as e:
-        logger.exception("Could not build the course book for %s", class_id)
-        result = {"error": str(e)[:200], "failed_key": key, "failed_at": time.time()}
-    publish(db.transaction(), key, result)
-    return True
-
-
-def build_course_book(class_id, docs):
-    """Generate outside the retryable transaction, from the claimed outline."""
-    prompt = prompts.fill("background/course_book", course=load_course_name(class_id) or "this course",
-                          min=BOOK_MIN_CHAPTERS, max=BOOK_MAX_CHAPTERS,
-                          outline=manifest_outline(docs),
-                          excerpts=_book_excerpts(class_id, docs) or "(none)")
-    text = llm.generate(prompt, temperature=0.2, json_schema=BOOK_SCHEMA, think=False).text
-    chapters = clean_book(json.loads(text[text.find("{"):text.rfind("}") + 1]), [d["title"] for d in docs])
-    if not chapters:
-        raise ValueError("the model returned no usable chapters")
-    return chapters
-
-
-def _read_book(class_id):
-    return (_book_ref(class_id).get().to_dict() or {}).get("book") or {}
-
-
-def course_book_state(class_id):
-    ref = _book_ref(class_id)
-    docs, book = _book_inputs(ref.get())
-    key = book_key(docs)
-    if not _book_pending(book, key) and _book_needed(book, key):
-        # Recovery for missing books, interrupted requests and expired failures.
-        start_book_build(class_id)
-        docs, book = _book_inputs(ref.get())
-        key = book_key(docs)
-    chapters = [c for c in (book.get("chapters") or []) if isinstance(c, dict) and c.get("id")]
-    building = _book_pending(book, key)
-    current = book.get("key") == key and "chapters" in book
-    if chapters:
-        status = "ready"
-    elif building:
-        status = "building"
-    elif current:
-        status = "empty"
-    else:
-        status = "failed" if book.get("error") else "building"
-    return {"chapters": chapters, "updated": _ts_seconds(book.get("updated")), "status": status,
-            "refreshing": bool(chapters) and building, "building": building}
-
-
-def find_chapter(class_id, chapter_id):
-    if not isinstance(chapter_id, str) or not _CHAPTER_ID_RE.match(chapter_id):
-        return None
-    try:
-        chapters = _read_book(class_id).get("chapters") or []
+        resp = pinecone_index.query(
+            vector=[0.0] * EMBED_DIM, top_k=min(count, 1000), include_metadata=True,
+            namespace=class_id, filter={"source": {"$exists": True}})
+        groups = {}
+        for m in resp["matches"]:
+            meta = m.get("metadata") or {}
+            base = str(m["id"]).rsplit("_", 1)[0]
+            groups.setdefault(base, {"source": meta.get("source") or "Document", "chunks": []})
+            groups[base]["chunks"].append((meta.get("chunk") or 0, str(meta.get("text") or "")))
+        for base, g in groups.items():
+            ordered = [t for _, t in sorted(g["chunks"], key=lambda c: c[0])]
+            save_manifest_entry(class_id, base, summarize_document(g["source"], ordered))
     except Exception:
-        logger.exception("Could not read the course book for %s", class_id)
-        return None
-    return next((c for c in chapters if isinstance(c, dict) and c.get("id") == chapter_id), None)
-
-
-def topic_chat_id(class_id, chapter_id):
-    """One chat document per student per chapter: help cards and activities live there,
-    so analytics, gaps and the student profile see them like any other conversation."""
-    return "t_%s_%s" % (class_id, chapter_id)
+        logger.exception("Could not rebuild the course outline for %s", class_id)
+    finally:
+        _manifest_building.discard(class_id)
 
 
 def mutate_custom_rules(class_id, change):
@@ -1977,7 +1716,7 @@ def _section(title, body):
 def build_system_instruction(context_block, memory_block="", docs_block="", settings=None,
                              conversation_summary="", custom_rules=None, outline="",
                              preferences_block="", material_in_message=False, course_name="",
-                             language="", parts=None, topic=None):
+                             language="", parts=None):
     """Assemble the tutor's system prompt. If `parts` is a list, it receives
     (label, text) per section, for the developer debug panel.
 
@@ -2027,11 +1766,6 @@ def build_system_instruction(context_block, memory_block="", docs_block="", sett
         sections.append(prompts.fill("tutor/activities", function=TOOL_FUNCTION_NAME, types=", ".join(types)))
     if outline:
         sections.append(_section(P("tutor/outline"), outline))
-    if topic:
-        ideas = "; ".join(_one_line(k, 220) for k in (topic.get("key_ideas") or [])[:6])
-        sections.append(prompts.fill("tutor/topic_focus", title=_one_line(topic.get("title"), 80),
-                                     summary=_one_line(topic.get("summary"), 600) or "(none)",
-                                     ideas=ideas or "(none)"))
     if context_block and not material_in_message:
         sections.append(_section(P("tutor/material"), context_block))
     if preferences_block:
@@ -2048,7 +1782,6 @@ def build_system_instruction(context_block, memory_block="", docs_block="", sett
     if parts is not None:
         labels = (("You are", "Persona"), ("SOURCES", "Sources"), ("TUTORING", "Tutoring, boundaries, safety, style"),
                   ("TEACHER RULES", "Teacher rules"), ("ACTIVITIES", "Activities"), ("COURSE OUTLINE", "Course outline"),
-                  ("TOPIC FOCUS", "Topic focus"),
                   ("TEACHER MATERIAL", "Teacher material"), ("STUDENT PREF", "Student preferences"),
                   ("ABOUT THIS", "Memory"), ("EARLIER", "Chat summary"), ("<upload>", "Student upload"),
                   ("Write every", "Language"))
@@ -2201,21 +1934,6 @@ def ink_css():
 @app.route('/ink.js')
 def ink_js():
     return send_from_directory(WEB_DIR, 'ink.js', max_age=3600)
-
-
-@app.route('/desk.css')
-def desk_css():
-    return send_from_directory(WEB_DIR, 'desk.css', max_age=3600)
-
-
-@app.route('/book.css')
-def book_css():
-    return send_from_directory(WEB_DIR, 'book.css', max_age=3600)
-
-
-@app.route('/book.js')
-def book_js():
-    return send_from_directory(WEB_DIR, 'book.js', max_age=3600)
 
 
 @app.route('/theme.css')
@@ -2576,35 +2294,6 @@ def manage_course_settings():
     return jsonify({"settings": merged})
 
 
-# ---------- course book (the student's home) ----------
-
-@app.route('/course-book', methods=['GET'])
-@require_auth
-def get_course_book():
-    """The course's topic chapters for the book view. Members and the owner only."""
-    class_id = (request.args.get("class_id") or "").strip()
-    if not user_in_class(request.uid, class_id, get_role(request.uid)):
-        return jsonify({"error": "Join this course first."}), 403
-    try:
-        return jsonify(course_book_state(class_id))
-    except Exception as e:
-        return server_error("Could not open the course book.", e)
-
-
-@app.route('/course-book/rebuild', methods=['POST'])
-@require_teacher
-def rebuild_course_book():
-    """Rewrite the chapters from the current material. Body: { class_id }"""
-    data = request.get_json(silent=True) or {}
-    class_id = (data.get("class_id") or "").strip()
-    if not class_owned_by(class_id, request.uid):
-        return jsonify({"error": "Unknown course, or you don't own it."}), 403
-    if rate_limited(f"book:{class_id}", limit=3, window=600):
-        return jsonify({"error": "The topics were rebuilt recently. Try again in a few minutes."}), 429
-    started = start_book_build(class_id, force=True)
-    return jsonify({"status": "building", "started": started}), 202
-
-
 # ---------- student: chat (cloud-synced per user) ----------
 
 def _user_chats(uid):
@@ -2749,17 +2438,6 @@ def chat():
     role = get_role(request.uid)
     if not user_in_class(request.uid, class_id, role):
         return jsonify({"error": "Join this course before using the tutor."}), 403
-    # A help question asked from a chapter of the course book. Each chapter has
-    # one chat document per student (topic_chat_id), so the client never picks
-    # the id and two chapters never share a history.
-    topic_id = str(data.get("topic_id") or "").strip()
-    chapter = None
-    if topic_id:
-        chapter = find_chapter(class_id, topic_id)
-        if not chapter:
-            return jsonify({"error": "That topic is no longer in this course's book. Reload to see the current topics.",
-                            "code": "topic_gone"}), 404
-        chat_id = topic_chat_id(class_id, topic_id)
 
     if not user_message or not isinstance(user_message, str) or not user_message.strip():
         return jsonify({"error": "No message provided"}), 400
@@ -2796,8 +2474,7 @@ def chat():
             pinecone_resp = {"matches": []}
         else:
             t = time.perf_counter()
-            # A chapter's title steers a short question ("why?") toward that topic.
-            question_embedding = embed(chapter["title"] + ": " + user_message if chapter else user_message)
+            question_embedding = embed(user_message)
             lap("embed_ms", t)
             t = time.perf_counter()
             pinecone_resp = pinecone_index.query(
@@ -2833,7 +2510,7 @@ def chat():
         snap = chat_doc.get()
         is_new = not snap.exists
         prev = (snap.to_dict() or {}) if snap.exists else {}
-        if prev.get("ended") and not chapter:
+        if prev.get("ended"):
             return jsonify({"error": ENDED_REPLY, "code": "conversation_ended"}), 409
         migration_summary_update = {}
         if not is_new and "message_count" not in prev:
@@ -2940,12 +2617,7 @@ def chat():
             chat_meta.update(migration_summary_update)
             chat_meta.update(summary_update)
             title = None
-            if chapter:
-                chat_meta["topic_id"] = topic_id
-                chat_meta["title"] = title = chapter["title"]
-                if is_new:
-                    chat_meta["created_at"] = firestore.SERVER_TIMESTAMP
-            elif is_new:
+            if is_new:
                 shown = display or user_message
                 title = BLOCKED_TITLE if blocked else (
                     agent["title"] or shown[:40] + ("…" if len(shown) > 40 else ""))
@@ -3041,17 +2713,15 @@ def chat():
                 "", memory_block, docs_block, settings, conversation_summary, custom_rules,
                 outline=outline, preferences_block=preferences_block, material_in_message=True,
                 course_name=load_course_name(class_id), language=user_prefs.get("language", ""),
-                parts=prompt_parts, topic=chapter
+                parts=prompt_parts
             )
             t_model = time.perf_counter()
 
             # Thinking is on unless the student switched it off for this chat.
             think = data.get("think") is not False
             tz_name = str(data.get("tz") or "")[:64]
-            # A chapter's help card is never renamed or ended: the chapter is its
-            # title, and the student comes back to it from the book.
             tools = [t for t in [practice_activity_tool(settings)] if t] + agent_tools.declarations(
-                not settings["grounded_only"], first_message=is_new and not chapter, can_end=not chapter)
+                not settings["grounded_only"], first_message=is_new)
             if debug_on:
                 dbg["path"] = "smalltalk" if is_small_talk else ("grounded" if teacher_rules else "no_material")
                 tools_text = llm._tool_instructions(tools)
@@ -3077,9 +2747,9 @@ def chat():
                     if topic and topic not in agent["gaps"] and len(agent["gaps"]) < 3:
                         agent["gaps"].append(topic)
                 elif name == agent_tools.END_CONVERSATION:
-                    if not chapter and not _SAFETY_CONCERN_RE.search(user_message):
+                    if not _SAFETY_CONCERN_RE.search(user_message):
                         agent["ended"] = True
-                elif name == agent_tools.RENAME_CHAT and not chapter:
+                elif name == agent_tools.RENAME_CHAT:
                     title = " ".join(str(args.get("title") or "").split()).strip("\"'“”.")[:50]
                     if title and not profanity.is_profane(title):
                         agent["title"] = title
@@ -3524,28 +3194,12 @@ def run_tool():
     data = request.get_json(silent=True) or {}
     class_id = str(data.get("class_id") or "").strip()
     chat_id = str(data.get("chat_id") or "").strip()
-    topic_id = str(data.get("topic_id") or "").strip()
     tool = data.get("tool_request")
     role = get_role(request.uid)
-    if not user_in_class(request.uid, class_id, role):
-        return jsonify({"error": "That learning tool is not available."}), 403
-    # From a course-book chapter the activity belongs to that chapter's chat,
-    # created here when the student starts with an activity rather than a question.
-    chapter = find_chapter(class_id, topic_id) if topic_id else None
-    if topic_id and not chapter:
-        return jsonify({"error": "That topic is no longer in this course's book. Reload to see the current topics.",
-                        "code": "topic_gone"}), 404
-    if chapter:
-        chat_id = topic_chat_id(class_id, topic_id)
-    if not valid_doc_id(chat_id):
+    if not user_in_class(request.uid, class_id, role) or not valid_doc_id(chat_id):
         return jsonify({"error": "That learning tool is not available."}), 403
     chat_ref = _user_chats(request.uid).document(chat_id)
     chat_snap = chat_ref.get()
-    if not chat_snap.exists and chapter:
-        chat_ref.set({"class_id": class_id, "topic_id": topic_id, "title": chapter["title"],
-                      "message_count": 0, "created_at": firestore.SERVER_TIMESTAMP,
-                      "last_active": firestore.SERVER_TIMESTAMP}, merge=True)
-        chat_snap = chat_ref.get()
     if not chat_snap.exists:
         return jsonify({"error": "Conversation not found."}), 404
     settings = load_course_settings(class_id)
@@ -3768,11 +3422,12 @@ def list_rules():
             {"id": m["id"], "source": m["metadata"].get("source")}
             for m in chunks
         ]
+        # Documents uploaded before outlines existed get one built in the
+        # background; the page shows summaries once it next loads.
         manifest_docs = load_course_manifest(class_id)
-        if chunks and not manifest_docs:
-            # Share the same legacy backfill lease as /course-book.
-            start_book_build(class_id)
-            manifest_docs = load_course_manifest(class_id)
+        if chunks and not manifest_docs and class_id not in _manifest_building:
+            _manifest_building.add(class_id)
+            Thread(target=rebuild_manifest, args=(class_id,), daemon=True).start()
         return jsonify({
             "rules": rules,
             "manifest": {d["id"]: {"summary": d["summary"], "topics": d["topics"], "added": d["added"]}
@@ -4429,9 +4084,8 @@ def upload():
     # means this document is missing from the outline until the next rebuild.
     try:
         save_manifest_entry(class_id, base_id, summarize_document(source, chunks))
-        start_book_build(class_id, backfill=False)
     except Exception:
-        logger.exception("Could not update the outline or course book for %s", source)
+        logger.exception("Could not save the course outline entry for %s", source)
     result = {"chunks": len(chunks), "stored": stored, "total_vectors": class_vector_count(class_id)}
     if truncated:
         # Say so rather than silently indexing half a document — a teacher who

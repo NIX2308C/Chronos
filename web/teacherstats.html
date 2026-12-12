@@ -14,8 +14,7 @@
 <link href="theme.css?v=ink2" rel="stylesheet"/>
 <link href="settings.css?v=ink2" rel="stylesheet"/>
 <link href="mobile.css?v=ink2" rel="stylesheet"/>
-<link href="ink.css?v=ink11" rel="stylesheet"/>
-<link href="desk.css?v=1" rel="stylesheet"/>
+<link href="ink.css?v=ink8" rel="stylesheet"/>
 <link href="manifest.json" rel="manifest"/>
 <!-- The manifest carries one theme_color; these two let a browser follow the
      page's own light/dark tokens. A TWA reads the manifest, so its status bar
@@ -55,7 +54,7 @@
       <nav class="side-nav" aria-label="Sections">
         <a class="nav-link" href="/teacher" data-drawer-close><span class="msym">folder_open</span>Course material</a>
         <a class="nav-link on" href="/teacher-stats" aria-current="page" data-drawer-close><span class="msym">insights</span>Analytics</a>
-        <a class="nav-link" href="/student" data-drawer-close><span class="msym">menu_book</span>Preview as student</a>
+        <a class="nav-link" href="/student" data-drawer-close><span class="msym">chat</span>Preview as student</a>
       </nav>
     </div>
 
@@ -99,14 +98,14 @@
     <div id="statsLoading" class="stats-msg hidden"></div>
     <div id="statsContent" class="page-inner hidden" data-transition-content>
 
-      <div class="valley insights">
-        <div class="valley-copy">
-          <span id="rangeChip" class="eyebrow">This term</span>
-          <h2>Class activity</h2>
-          <p id="nextStep"></p>
-          <button class="kbtn" id="reviewActivity" type="button"></button>
+      <div class="page-hero">
+        <div>
+          <h2>See where learning happens.</h2>
+          <p>Understand your class. Give the next lesson a little more focus.</p>
         </div>
+        <span id="rangeChip" class="chip desktop-only">This term</span>
       </div>
+
       <div class="stats">
         <div class="stat">
           <div class="stat-lbl">Questions asked</div>
@@ -131,11 +130,11 @@
       </div>
 
       <div class="stack">
-        <section class="card" id="coverage" tabindex="-1">
+        <section class="card">
           <div class="card-hd"><h2 class="card-title">Material gaps</h2></div>
           <div class="card-body">
             <div id="gapsList" class="rows"></div>
-            <p id="gapsEmpty" class="row-empty hidden">No material gaps recorded for this period.</p>
+            <p id="gapsEmpty" class="row-empty hidden">No gaps in this window. Your material covered every question.</p>
           </div>
         </section>
 
@@ -339,7 +338,7 @@
       who.textContent=plural(g.students,"student");
 
       const link=document.createElement("a");
-      link.href="/teacher#material";
+      link.href="/teacher";
       link.className="gap-add";
       link.textContent="Add material";
 
@@ -490,15 +489,6 @@
       renderClasses();
       paintRanges();
       LAST=d;
-      const gaps=d.unanswered_count||0;
-      $("nextStep").textContent=gaps?plural(gaps,"question")+(gaps===1?" needs":" need")+" more course material.":
-        d.total_questions?"Review the topics your students asked about.":"No questions in this period. Check who has joined the course.";
-      const review=$("reviewActivity");
-      review.textContent=gaps?"Review gaps":d.total_questions?"Explore topics":"View students";
-      review.onclick=()=>{
-        const card=$(gaps?"coverage":d.total_questions?"topics":"rosterList").closest("section");
-        card.tabIndex=-1;card.focus({preventScroll:true});card.scrollIntoView({block:"start"});
-      };
       animateCount($("kQuestions"),d.total_questions);
       animateCount($("kActive"),d.students_active);
       animateCount($("kGaps"),d.unanswered_count);

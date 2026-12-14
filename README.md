@@ -35,16 +35,22 @@ relative links inside the pages need no knowledge of it — only `WEB_DIR` in
 `app.py` does.
 
 ```
-app.py                  the whole backend
+app.py                  Flask routes and application configuration
+activities.py           activity parsing and quiz validation
+persistence.py          atomic chat writes and namespace cleanup
+ingestion.py            course upload state, PDF extraction and indexing
+retrieval.py            lexical reranking of vector candidates
+course_stats.py         dashboard aggregation
+llm.py                  model and embedding clients
 profanity.py            conduct screening
 student_profile.py      per-student memory
 web/                    everything served to a browser
-  *.html                the four pages
+  *.html                browser pages
   auth.js theme.* transition.* mobile.*
   manifest.json icons/ .well-known/
-tests/                  six plain-assert scripts
+tests/                  offline scripts and runner
 docs/                   ANDROID.md, OLLAMA.md, OLLAMA_TASK.md, COMMIT_LOG.md
-android/                the Trusted Web Activity project
+android/                native Android client
 .github/workflows/      builds and releases the APK
 ```
 
@@ -123,7 +129,7 @@ A few optional overrides exist too:
 
 - `ALLOWED_ORIGINS` (comma-separated CORS allowlist; the default is local dev only, so set this in production)
 - `MAX_UPLOAD_MB` (default 10) — the size on the wire
-- `MAX_EXTRACT_BYTES` (default 200 MB) and `MAX_EXTRACT_CHARS` (default 2,000,000) — the size *after* decompression. A `.docx` is a zip and a `.pdf` holds compressed streams, so a small upload can inflate enormously; these bound what actually reaches memory. Over the character cap the file is indexed up to the limit and the response says so
+- `MAX_EXTRACT_BYTES` (default 200 MB) and `MAX_EXTRACT_CHARS` (default 2,000,000) — the size *after* decompression. A `.docx` is a zip and a `.pdf` holds compressed streams, so a small upload can inflate enormously; the byte cap checks declared Word archive size and the character cap limits retained text. Over the character cap the file is indexed up to the limit and the response says so
 - `CHAT_RATE_LIMIT` and `CHAT_RATE_WINDOW` (messages allowed per window, in seconds)
 - `TOOL_RATE_LIMIT` and `TOOL_RATE_WINDOW` (learning activities per window; default 12 per minute). Separate from the chat budget on purpose: an activity almost always follows a chat turn, so sharing one bucket charged a student twice for a single interaction and throttled the activity half first
 - `JOIN_RATE_LIMIT` and `JOIN_RATE_WINDOW` (course-code attempts per window; default 10 per 5 minutes)
@@ -136,7 +142,7 @@ A few optional overrides exist too:
 
 Rate limits are keyed by Firebase uid, not IP — behind a load balancer every request shares one IP, so an IP-keyed limit would throttle a whole course as though it were a single student. Teacher registration is the one exception, and it's keyed by IP: the attacker there isn't a signed-in student but anyone who can make a Firebase account, which is free and unlimited, so a per-account budget would reset on every guess.
 
-Retrieval is tunable as well. `RETRIEVAL_TOP_K` (default 5) sets how many knowledge chunks each answer draws on, and `RETRIEVAL_MIN_SCORE` (default 0.5, cosine) drops weakly related chunks. Unanswered questions become **material gaps**; explicit confusion becomes a separate learning signal, and conduct concerns are reported separately. Firebase admin credentials are read from `firebase_credentials.json` locally, or the `FIREBASE_CREDENTIALS_JSON` env var when deployed.
+Retrieval is tunable as well. `RETRIEVAL_TOP_K` (default 16) sets how many knowledge chunks each answer draws on, and `RETRIEVAL_MIN_SCORE` (default 0.5, cosine) drops weakly related chunks. Unanswered questions become **material gaps**; explicit confusion becomes a separate learning signal, and conduct concerns are reported separately. Firebase admin credentials are read from `firebase_credentials.json` locally, or the `FIREBASE_CREDENTIALS_JSON` env var when deployed.
 
 Then start it:
 
@@ -146,35 +152,16 @@ waitress-serve --port=5000 app:app
 
 and open http://localhost:5000.
 
-## Tests
+## Reliability and tests
 
-```bash
-python tests/test_profanity.py && python tests/test_security.py && \
-python tests/test_stats_grouping.py && python tests/test_student_context.py && \
-python tests/test_student_profile.py && python tests/test_quiz_answers.py
-```
+Run `python tests/run_offline.py` after installing the dependencies. It launches each test script in a separate process with cloud clients mocked at startup. The model tests use a local HTTP server. No production credentials are required.
 
-Six plain-`assert` scripts, no test runner. They stub every collaborator that
-would reach Firestore, Pinecone or the model, so they run offline in about a second
-and need no real keys — but `app.py` still refuses to import without a valid
-`TEACHER_SIGNUP_CODE`, so a `.env` with a throwaway one (and dummy values for the
-rest) has to exist. They cover the auth gate, the teacher signup code and the
-throttles in front of it, the `.docx` decompression cap, that course material is
-never sent to a student, the analytics grouping, the shape of the tutor's
-assembled prompt, and profanity detection — including the half of that which
-matters most, that ordinary classroom English (`class`, `assess`, `cockpit`,
-`Scunthorpe`) is never flagged. They also cover the student profile: that its
-counters are additive (they are stored as Firestore increments, so a drift here
-would be silent and permanent), that it says nothing before it has evidence, that
-it never leaks a raw count or a score into something a teacher reads, and — the
-one the whole feature turns on — that a profile built in one course is
-unreachable from another. `test_quiz_answers.py` covers the quiz answer key: that
-every shape a model actually emits for it (a letter, a quoted digit, a renamed
-field, the answer's own text) resolves to the right option, that one it cannot
-resolve drops the question instead of guessing, and that the correct answer is no
-longer always option A. `test_profanity.py` and `test_student_profile.py` import
-their module alone and need no environment at all. Run them before committing; they are fast enough that there is
-no excuse not to.
+- A single batch writes each chat turn with a check against the last read version. If another request wins, reopen the conversation and retry. Activity messages count toward the summary cursor.
+- Topic labels sample the newest 200 conversations by default. Counts and repeated questions cover the full selected window. Dashboard results are cached per process for up to 30 seconds.
+- New uploads use a content digest per course. Only published uploads enter retrieval. A retry after an interrupted process can replace an expired reservation after 30 minutes. Existing vectors remain readable. Previously indexed documents need re-uploading to gain PDF page numbers.
+- The web client supplies an optional upload token and polls `POST /upload/status` for completed chunks. Cancellation takes effect between batches or before publication. An in-flight model call may finish first.
+- When course deletion fails, retry the delete to finish cleanup. New uploads and joins stop while deletion is pending. Student chat history and profiles follow their existing retention behavior.
+- Reranking uses keyword overlap within the semantic candidate set. The minimum similarity threshold still applies. Teachers see page references for new PDFs. Student responses continue to omit source excerpts.
 
 ## Planning documents
 
@@ -330,7 +317,7 @@ The Werkzeug debugger stays off unless you explicitly set `FLASK_DEBUG=1`. If `A
 
 **Firestore rules** live in `firestore.rules` and deny all client access (`allow read, write: if false`). That is deliberate and load-bearing: nothing in the browser talks to Firestore, so every read and write goes through `app.py` via the Admin SDK, which bypasses rules. Relaxing them to the usual `if request.auth != null` would let any signed-in student write their own `Users/{uid}.role` and make themselves a teacher, bypassing `TEACHER_SIGNUP_CODE` entirely. Deploy with `firebase deploy --only firestore:rules`.
 
-**A note on memory:** the Google, Pinecone, and Firebase SDKs are heavy. Just importing them eats a few hundred MB, so give the Chronos container at least 512 MiB. To avoid blowing past that on big files, uploads are processed in batches: the document is read, chunked, embedded, and pushed to Pinecone a little at a time instead of all at once, so memory stays roughly flat no matter how large the file is. `MAX_UPLOAD_MB` also defaults to 10. If you're still hitting out-of-memory errors when adding documents, drop that number lower or raise the container's memory limit.
+**Memory usage.** PDF extraction stops after the text limit. A single page and its parser structures can still require significant memory. Teachers upload at most 10 MB by default. Embeddings and vector writes run in groups of up to 48 chunks. Adjust container memory after measuring representative files.
 
 Note that the rate limiter is per-process in-memory — it resets on a restart and isn't shared between processes. It's a courtesy throttle, not a hard guarantee; a real limit needs shared state or Cloud Armor.
 

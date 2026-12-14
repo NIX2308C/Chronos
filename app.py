@@ -5,7 +5,6 @@ import hashlib
 import json
 import time
 import hmac
-import random
 import secrets
 import logging
 import zipfile
@@ -19,6 +18,12 @@ from flask_cors import CORS
 from werkzeug.middleware.proxy_fix import ProxyFix
 import firebase_admin
 from firebase_admin import credentials, firestore, auth as fb_auth
+from google.api_core.exceptions import AlreadyExists, FailedPrecondition, NotFound
+from persistence import save_turn, delete_namespace
+from activities import parse_activity, _decline_reason
+import ingestion
+from retrieval import rerank
+from course_stats import dashboard, _group_questions
 import agent_tools
 import llm
 import prompts
@@ -971,7 +976,7 @@ def summarize_document(source, chunks):
 
 def save_manifest_entry(class_id, base_id, entry):
     entry = dict(entry, added=firestore.SERVER_TIMESTAMP)
-    db.collection("Classes").document(class_id).set({"manifest": {"docs": {base_id: entry}}}, merge=True)
+    db.collection("Classes").document(class_id).update({"manifest.docs." + base_id: entry})
     with _manifest_lock:
         _manifest_cache.pop(class_id, None)
 
@@ -986,6 +991,7 @@ def remove_manifest_docs(class_id, vector_ids):
             {"manifest.docs.%s" % b: firestore.DELETE_FIELD for b in bases})
     except Exception:
         logger.exception("Could not update the course outline after a delete.")
+        raise
     with _manifest_lock:
         _manifest_cache.pop(class_id, None)
 
@@ -1062,6 +1068,8 @@ def rebuild_manifest(class_id):
         groups = {}
         for m in resp["matches"]:
             meta = m.get("metadata") or {}
+            if meta.get("upload_id"):
+                continue  # New uploads publish their own manifest atomically.
             base = str(m["id"]).rsplit("_", 1)[0]
             groups.setdefault(base, {"source": meta.get("source") or "Document", "chunks": []})
             groups[base]["chunks"].append((meta.get("chunk") or 0, str(meta.get("text") or "")))
@@ -1392,7 +1400,7 @@ def profile_update(class_id, question, summary, prev_profile):
         key = student_profile.gap_key(gap)
         counts = prev_profile.get("gap_counts") or {}
         if key and (key in counts or len(counts) < student_profile.PROFILE_MAX_GAPS):
-            update["gap_counts." + key] = firestore.Increment(1)
+            update["gap_counts"] = {key: firestore.Increment(1)}
     return update
 
 
@@ -1513,24 +1521,36 @@ def refresh_conversation_summary(msgs_ref, prev):
             msgs_ref.order_by("timestamp").offset(summarized)
             .limit(min(available - summarized, COMPACT_MAX_BATCH)).stream()
         )
-        transcript = "\n".join(
-            ("Student" if (d.to_dict() or {}).get("role") == "student" else "Tutor")
-            + ": " + str((d.to_dict() or {}).get("content") or "")[:1200]
-            # Same reason as load_history: a blocked turn is not part of what the
-            # tutor is meant to remember about this conversation.
-            for d in older if not (d.to_dict() or {}).get("blocked")
-        )
+        lines, used, consumed = [], 0, 0
+        for doc in older:
+            row = doc.to_dict() or {}
+            content = row.get("content") or row.get("tool_summary")
+            if content and not row.get("blocked"):
+                role = "Student" if row.get("role") == "student" else "Tutor"
+                line = f"{role}: {str(content)[:1200]}"
+                if used + len(line) + 1 > 20000:
+                    break
+                lines.append(line)
+                used += len(line) + 1
+            consumed += 1
+        transcript = "\n".join(lines)
         if not transcript.strip():
-            return prev.get("conversation_summary") or "", {}
+            return prev.get("conversation_summary") or "", {"summary_through": summarized + consumed}
         existing = (prev.get("conversation_summary") or "")[:CONVERSATION_SUMMARY_CHARS]
         summary = summarize_tutoring_state(existing, transcript)
         if not summary:
             return existing, {}
-        through = summarized + len(older)
+        through = summarized + consumed
         return summary, {"conversation_summary": summary, "summary_through": through}
     except Exception:
         logger.exception("Could not refresh conversation summary; continuing without it.")
         return prev.get("conversation_summary") or "", {}
+
+
+def visible_matches(course, matches, query=""):
+    if any((m.get("metadata") or {}).get("upload_id") for m in matches):
+        matches = ingestion.published(db.collection("Classes").document(course), matches)
+    return rerank(matches, query) if query else matches
 
 
 def _source_context(matches, min_score=None):
@@ -1551,8 +1571,11 @@ def _source_context(matches, min_score=None):
         label = meta.get("source") or "Teacher note"
         chunk = meta.get("chunk")
         source = {"label": str(label)[:200], "excerpt": excerpt}
-        if isinstance(chunk, int):
-            source["section"] = chunk + 1
+        page = meta.get("page")
+        if isinstance(page, (int, float)) and page > 0:
+            source["page"] = int(page)
+        if isinstance(chunk, (int, float)):
+            source["section"] = int(chunk) + 1
         sources.append(source)
         blocks.append(render_source(len(sources), source))
     return "\n\n".join(blocks), sources
@@ -1560,6 +1583,8 @@ def _source_context(matches, min_score=None):
 
 def render_source(number, source):
     suffix = f", section {source['section']}" if source.get("section") else ""
+    if source.get("page"):
+        suffix = f", page {source['page']}" + suffix
     return f"[Source {number}: {source['label']}{suffix}]\n{source['excerpt']}"
 
 
@@ -2213,6 +2238,8 @@ def join_class():
         if not hit:
             return jsonify({"error": "No course found for that code."}), 404
         cls = hit[0]
+        if (cls.to_dict() or {}).get("deleting"):
+            return jsonify({"error": "Course is being removed."}), 409
         cls.reference.collection("Members").document(request.uid).set({
             "email": request.user.get("email"),
             "joined_at": firestore.SERVER_TIMESTAMP,
@@ -2220,6 +2247,7 @@ def join_class():
         db.collection("Users").document(request.uid).set(
             {"class_ids": firestore.ArrayUnion([cls.id])}, merge=True
         )
+        invalidate_stats(cls.id)
         return jsonify(class_to_dict(cls))
     except Exception as e:
         return server_error("Could not join that course.", e)
@@ -2233,12 +2261,10 @@ def delete_class(class_id):
     if not class_owned_by(class_id, request.uid):
         return jsonify({"error": "Course not found"}), 404
     try:
-        try:
-            pinecone_index.delete(delete_all=True, namespace=class_id)
-        except Exception:
-            # Namespace may not exist yet (no rules added) — that's fine.
-            logger.info("No Pinecone namespace to clear for class %s", class_id)
         cls_ref = db.collection("Classes").document(class_id)
+        ingestion.begin_deletion(db.transaction(), cls_ref)
+        delete_namespace(pinecone_index, class_id)
+        invalidate_stats(class_id)
         # Batch the member cleanup instead of a round-trip per member, and drop
         # the class from each student's own list so it doesn't linger there as a
         # class they can't see and can't leave.
@@ -2257,9 +2283,12 @@ def delete_class(class_id):
         if ops:
             batch.commit()
         cls_ref.delete()
+        invalidate_stats(class_id)
         return jsonify({"status": "deleted", "id": class_id})
+    except ingestion.Busy as e:
+        return jsonify({"error": str(e)}), 409
     except Exception as e:
-        return server_error("Could not delete the course.", e)
+        return server_error("Course deletion incomplete. Retry deletion.", e)
 
 
 @app.route('/course-settings', methods=['GET', 'POST'])
@@ -2349,8 +2378,10 @@ def chat_messages(chat_id):
         return jsonify({"error": "Chat not found"}), 404
     # Bounded so one runaway conversation can't turn into an unbounded read.
     docs = list(
-        chat_ref.collection("Messages").order_by("timestamp").limit(MAX_MESSAGES_RETURNED).stream()
+        chat_ref.collection("Messages").order_by("timestamp", direction=firestore.Query.DESCENDING)
+        .limit(MAX_MESSAGES_RETURNED).stream()
     )
+    docs.reverse()
     is_teacher = get_role(request.uid) == "teacher"
     # Neither the chat document nor the course settings are read here any more:
     # between them they only decided whether to ship source excerpts, and that is
@@ -2412,6 +2443,7 @@ def delete_chat(chat_id):
         for file_doc in _user_files(request.uid).where("chat_id", "==", chat_id).stream():
             file_doc.reference.delete()
         chat_ref.delete()
+        invalidate_stats((snap.to_dict() or {}).get("class_id"))
         return jsonify({"status": "deleted", "id": chat_id})
     except Exception as e:
         return server_error("Could not delete that conversation.", e)
@@ -2492,7 +2524,7 @@ def chat():
         # bar the tutor still answers (see build_system_instruction): it replies
         # to conversation naturally and, for a subject question the material lacks,
         # says so once and points at the course outline.
-        context_block, teacher_sources = _source_context(pinecone_resp['matches'])
+        context_block, teacher_sources = _source_context(visible_matches(class_id, pinecone_resp['matches'], user_message))
         # Retrieved excerpts are factual course context. Custom teacher rules are
         # prompt policy stored in Firestore, never vectors that can be retrieved
         # as if they were course facts.
@@ -2512,37 +2544,10 @@ def chat():
         prev = (snap.to_dict() or {}) if snap.exists else {}
         if prev.get("ended"):
             return jsonify({"error": ENDED_REPLY, "code": "conversation_ended"}), 409
-        migration_summary_update = {}
         if not is_new and "message_count" not in prev:
-            # One-time migration for conversations created before rolling memory.
-            # Read is bounded by the same cap as chat display, and the transcript
-            # itself has a hard character budget so an old chat cannot explode a
-            # summarization request.
-            old = list(
-                msgs_ref.order_by("timestamp").limit(MAX_MESSAGES_RETURNED).stream()
-            )
-            prev["message_count"] = len(old)
-            older = old[:-COMPACT_KEEP_MESSAGES] if len(old) > COMPACT_KEEP_MESSAGES else []
-            if older:
-                transcript_parts, used = [], 0
-                for d in older:
-                    m = d.to_dict() or {}
-                    line = ("Student" if m.get("role") == "student" else "Tutor") + ": " + str(m.get("content") or "")[:1200]
-                    if used + len(line) > 20000:
-                        break
-                    transcript_parts.append(line)
-                    used += len(line)
-                try:
-                    migrated_summary = summarize_tutoring_state("", "\n".join(transcript_parts))
-                    if migrated_summary:
-                        prev["conversation_summary"] = migrated_summary
-                        prev["summary_through"] = len(older)
-                        migration_summary_update = {
-                            "conversation_summary": migrated_summary,
-                            "summary_through": len(older),
-                        }
-                except Exception:
-                    logger.exception("Could not initialize summary for a legacy conversation.")
+            # Count the whole thread. The normal bounded compactor handles the
+            # backlog, including blocked messages, without skipping any rows.
+            prev["message_count"] = msgs_ref.order_by("timestamp").count().get()[0][0].value
 
         # Preserve useful state before the oldest replayed turns disappear. This
         # summary lives on the chat document, never in Pinecone or course material.
@@ -2570,7 +2575,7 @@ def chat():
                     namespace=class_id, filter={"source": {"$exists": True}})
                 raw_matches += list(retry['matches'])
                 dbg["retrieval"]["passes"].append({"query": retry_query[:200], "floor": RETRIEVAL_FALLBACK_SCORE})
-                context_block, teacher_sources = _source_context(retry['matches'], RETRIEVAL_FALLBACK_SCORE)
+                context_block, teacher_sources = _source_context(visible_matches(class_id, retry['matches'], retry_query), RETRIEVAL_FALLBACK_SCORE)
                 teacher_rules = [s["excerpt"] for s in teacher_sources]
             except llm.EmbeddingsUnavailable:
                 raise
@@ -2614,7 +2619,6 @@ def chat():
                 "class_id": class_id,
                 "message_count": int(prev.get("message_count") or 0) + 2,
             }
-            chat_meta.update(migration_summary_update)
             chat_meta.update(summary_update)
             title = None
             if is_new:
@@ -2626,24 +2630,22 @@ def chat():
             chat_meta.update(summarize_exchange(prev, is_new, display or user_message, final_answer, agent["gaps"]))
             if agent["ended"]:
                 chat_meta["ended"] = True
-            chat_doc.set(chat_meta, merge=True)
+            profile = None
             if PROFILE_ENABLED and not skip_retrieval:
-                try:
-                    update = profile_update(class_id, user_message, chat_meta, student_prof)
-                    if update:
-                        _user_profile(request.uid, class_id).set(update, merge=True)
-                except Exception:
-                    logger.exception("Could not update student profile; continuing.")
+                update = profile_update(class_id, user_message, chat_meta, student_prof)
+                if update:
+                    profile = (_user_profile(request.uid, class_id), update)
             student_msg = {"role": "student", "content": user_message, "blocked": bool(blocked),
                            "timestamp": firestore.SERVER_TIMESTAMP}
             if display:
                 student_msg["display"] = display
-            msgs_ref.add(student_msg)
-            msgs_ref.add({"role": "teacher", "content": final_answer, "rules": teacher_rules,
+            tutor_msg = {"role": "teacher", "content": final_answer, "rules": teacher_rules,
                           "sources": teacher_sources, "reviewed": reviewed,
                           "tool_request": tool_request, "gap_topics": agent["gaps"],
                           "blocked": bool(blocked),
-                          "issue_kind": issue_kind, "timestamp": firestore.SERVER_TIMESTAMP})
+                          "issue_kind": issue_kind, "timestamp": firestore.SERVER_TIMESTAMP}
+            save_turn(db, chat_doc, snap, chat_meta, [student_msg, tutor_msg], profile)
+            invalidate_stats(class_id)
             payload = {
                 "response": final_answer,
                 "blocked": bool(blocked),
@@ -2765,7 +2767,7 @@ def chat():
                     except llm.EmbeddingsUnavailable:
                         return "Course search is unavailable right now."
                     dbg["retrieval"]["passes"].append({"query": query[:200], "floor": RETRIEVAL_FALLBACK_SCORE})
-                    _, found_sources = _source_context(found["matches"], RETRIEVAL_FALLBACK_SCORE)
+                    _, found_sources = _source_context(visible_matches(class_id, found["matches"], query), RETRIEVAL_FALLBACK_SCORE)
                     have = {x["excerpt"] for x in teacher_sources}
                     fresh = [x for x in found_sources if x["excerpt"] not in have]
                     if not fresh:
@@ -2889,6 +2891,8 @@ def chat():
                         if not final_answer:
                             raise ValueError("Tutor returned an empty reply")
                         yield event("done", {"data": finish_exchange(final_answer, streamed_tool)})
+                    except (AlreadyExists, FailedPrecondition, NotFound):
+                        yield event("error", {"message": "Chat changed. Reopen it and retry."})
                     except llm.QuotaExceeded as e:
                         yield event("error", {"message": str(e), "code": "model_busy"})
                     except Exception:
@@ -2924,6 +2928,8 @@ def chat():
                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
         return jsonify(payload)
 
+    except (AlreadyExists, FailedPrecondition, NotFound):
+        return jsonify({"error": "Chat changed. Reopen it and retry."}), 409
     except llm.EmbeddingsUnavailable as e:
         return retrieval_unavailable(e)
     except llm.QuotaExceeded as e:
@@ -3023,143 +3029,8 @@ def _tool_prompt(tool, context_block, custom_rules, conversation="", language=""
         conversation="\n\n%s\n%s" % (prompts.get("activities/conversation/header"), conversation) if conversation else "")
 
 
-# Keys models use for the correct option instead of "answer", in the order we
-# trust them.
-_ANSWER_KEYS = ("answer", "correct_index", "answer_index", "correct_answer", "correct")
-
-
-def _resolve_answer_index(question, options):
-    """Work out which option a model meant, or None if it cannot be trusted.
-
-    This used to be one expression that fell back to 0, which is why every quiz
-    looked like the answer was always A: a letter, a quoted digit, or the answer
-    text — all of them ordinary model output for a multiple-choice key — failed
-    the isinstance check and silently became the first option. A question whose
-    key cannot be resolved is dropped now, because a confidently wrong answer
-    key teaches the student the wrong thing.
-    """
-    raw = None
-    for key in _ANSWER_KEYS:
-        if question.get(key) is not None:
-            raw = question[key]
-            break
-    if raw is None:
-        return None
-    # bool before int: isinstance(True, int) is True, so `"answer": true` used to
-    # resolve to option B.
-    if isinstance(raw, bool):
-        return None
-    if isinstance(raw, int):
-        return raw if 0 <= raw < len(options) else None
-    if isinstance(raw, float):
-        return int(raw) if raw.is_integer() and 0 <= raw < len(options) else None
-    if not isinstance(raw, str):
-        return None
-    text = raw.strip().strip("()[].:# ").strip()
-    if not text:
-        return None
-    if text.isdigit():
-        index = int(text)
-        return index if 0 <= index < len(options) else None
-    if len(text) == 1 and text.isalpha():
-        index = ord(text.lower()) - ord("a")
-        return index if 0 <= index < len(options) else None
-    # The answer's text rather than its position.
-    wanted = " ".join(text.lower().split())
-    for index, option in enumerate(options):
-        if " ".join(str(option).lower().split()) == wanted:
-            return index
-    return None
-
-
-def _shuffled_question(prompt, options, answer, explanation):
-    """Randomize option order so the key is not positional.
-
-    Even with the prompt asking for variety, a model at low temperature leans on
-    whatever position its example showed. Shuffling here makes the distribution
-    even regardless of what the model does.
-    """
-    pairs = list(enumerate(options))
-    random.shuffle(pairs)
-    return {
-        "prompt": prompt,
-        "options": [option for _, option in pairs],
-        "answer": next(i for i, (original, _) in enumerate(pairs) if original == answer),
-        "explanation": explanation,
-    }
-
-
-def _tool_json(text):
-    clean = str(text or "").strip()
-    # `\s`, not `\\s`: in a raw string the doubled backslash matches a literal
-    # backslash followed by "s", so the fence was never stripped and every
-    # ```json-wrapped reply — which is most of them, whatever the prompt asks —
-    # failed json.loads and came back to the student as a 502.
-    clean = re.sub(r"^```(?:json)?\s*|\s*```$", "", clean, flags=re.IGNORECASE).strip()
-    try:
-        return json.loads(clean)
-    except (TypeError, ValueError):
-        return None
-
-
-def _decline_reason(text):
-    """The model's own reason for building nothing, or ''."""
-    result = _tool_json(text)
-    reason = result.get("decline_reason") if isinstance(result, dict) else ""
-    return " ".join(reason.split())[:240] if isinstance(reason, str) else ""
-
-
 def _parse_tool_result(text, requested_type):
-    """Validate a deliberately small JSON contract before the browser renders it."""
-    result = _tool_json(text)
-    if not isinstance(result, dict) or result.get("type") != requested_type:
-        return None
-    result["title"] = str(result.get("title") or requested_type.replace("_", " ").title())[:120]
-    if requested_type == "quiz":
-        questions = []
-        for q in result.get("questions", [])[:MAX_QUIZ_QUESTIONS]:
-            options = q.get("options") if isinstance(q, dict) else None
-            if not isinstance(options, list) or len(options) < 2:
-                continue
-            # Truncate to four first, then resolve against what will actually be
-            # stored: the old bound check used the untruncated list, so a fifth
-            # option with answer 4 left an index past the end of the stored four
-            # and the student's every click came back "Not quite."
-            opts = [str(v)[:220] for v in options[:4]]
-            answer = _resolve_answer_index(q, opts)
-            if answer is None:
-                logger.warning("Dropping quiz question with unusable answer key %r",
-                               {k: q.get(k) for k in _ANSWER_KEYS if k in q})
-                continue
-            questions.append(_shuffled_question(str(q.get("prompt") or "")[:400], opts, answer,
-                                                str(q.get("explanation") or "")[:500]))
-        if not questions:
-            return None
-        result["questions"] = questions
-    elif requested_type == "flashcards":
-        cards = [{"front": str(c.get("front") or "")[:400], "back": str(c.get("back") or "")[:700]}
-                 for c in result.get("cards", [])[:8] if isinstance(c, dict) and c.get("front") and c.get("back")]
-        if not cards:
-            return None
-        result["cards"] = cards
-    elif requested_type == "concept_map":
-        nodes = [{"label": str(n.get("label") or "")[:120], "detail": str(n.get("detail") or "")[:300]}
-                 for n in result.get("nodes", [])[:7] if isinstance(n, dict) and n.get("label")]
-        if not nodes:
-            return None
-        links = [{"from": l.get("from"), "to": l.get("to"), "label": str(l.get("label") or "")[:120]}
-                 for l in result.get("links", [])[:10] if isinstance(l, dict)
-                 and isinstance(l.get("from"), int) and isinstance(l.get("to"), int)
-                 and 0 <= l["from"] < len(nodes) and 0 <= l["to"] < len(nodes)]
-        result["nodes"], result["links"] = nodes, links
-    else:
-        sections = [{"heading": str(s.get("heading") or "")[:140],
-                     "points": [str(p)[:350] for p in s.get("points", [])[:5]]}
-                    for s in result.get("sections", [])[:4] if isinstance(s, dict) and s.get("heading")]
-        if not sections:
-            return None
-        result["sections"] = sections
-    return result
+    return parse_activity(text, requested_type, MAX_QUIZ_QUESTIONS)
 
 
 def tool_failure(tool, raw_error, status, message=None):
@@ -3215,8 +3086,9 @@ def run_tool():
         # Pinecone into Firestore, so a course taught from typed rules alone has no
         # document chunks at all and every request 422'd.
         def topic_matches(query):
-            return pinecone_index.query(vector=embed(query), top_k=RETRIEVAL_TOP_K,
-                                        include_metadata=True, namespace=class_id)["matches"]
+            matches = pinecone_index.query(vector=embed(query), top_k=RETRIEVAL_TOP_K,
+                                           include_metadata=True, namespace=class_id)["matches"]
+            return visible_matches(class_id, matches, query)
 
         _cd = chat_snap.to_dict() or {}
         history = load_history(chat_ref.collection("Messages"), skip_through=int(_cd.get("summary_through") or 0),
@@ -3278,10 +3150,16 @@ def run_tool():
         else:
             summary = ("Built this %s on %s without course material, because strict grounding "
                        "is turned off for this course." % (kind_label, tool["topic"]))
-        chat_ref.collection("Messages").add({"role": "teacher", "content": "", "tool": result,
-            "tool_summary": summary, "sources": sources, "timestamp": firestore.SERVER_TIMESTAMP})
+        tool_meta = {"last_active": firestore.SERVER_TIMESTAMP}
+        if "message_count" in _cd:
+            tool_meta["message_count"] = int(_cd["message_count"]) + 1
+        save_turn(db, chat_ref, chat_snap, tool_meta, [{"role": "teacher", "content": "", "tool": result,
+            "tool_summary": summary, "sources": sources, "timestamp": firestore.SERVER_TIMESTAMP}])
+        invalidate_stats(class_id)
         return jsonify({"tool": result, "tool_summary": summary,
                         "sources": sources if role == "teacher" else []})
+    except (AlreadyExists, FailedPrecondition, NotFound):
+        return jsonify({"error": "Chat changed. Reopen it and retry."}), 409
     except llm.EmbeddingsUnavailable as e:
         return retrieval_unavailable(e)
     except llm.QuotaExceeded as e:
@@ -3416,7 +3294,7 @@ def list_rules():
             )
             return resp["matches"]
 
-        chunks = scan(DOC_CHUNK_TOP_K, True)
+        chunks = visible_matches(class_id, scan(DOC_CHUNK_TOP_K, True))
 
         rules = [{**r, "source": None} for r in custom_rules] + [
             {"id": m["id"], "source": m["metadata"].get("source")}
@@ -3519,33 +3397,6 @@ def _ts_seconds(ts):
         return ts.timestamp()
     except Exception:
         return 0.0
-
-
-def _group_questions(rows):
-    """Fold (ts, question, uid) rows into most-asked-first counts.
-
-    Questions are keyed case- and whitespace-insensitively so the same question
-    typed twice is one row, but the label keeps the first wording seen. `students`
-    counts distinct askers, which is what makes a gap worth acting on — one
-    student asking five times is not five students stuck.
-    """
-    out = {}
-    for ts, question, uid in rows:
-        text = " ".join(str(question or "").split())
-        if not text:
-            continue
-        key = text.lower()
-        row = out.get(key)
-        if row is None:
-            out[key] = row = {"question": text, "count": 0, "students": set(), "last_ts": ts}
-        row["count"] += 1
-        row["students"].add(uid)
-        row["last_ts"] = max(row["last_ts"], ts)
-    ranked = sorted(out.values(), key=lambda r: (r["count"], r["last_ts"]), reverse=True)
-    return [
-        {"question": r["question"], "count": r["count"], "students": len(r["students"])}
-        for r in ranked
-    ]
 
 
 # Junk that retrieval fails on for reasons a teacher can't fix: a stray keypress,
@@ -3656,6 +3507,20 @@ def summarize_exchange(prev, is_new, question, answer, gap_topics=()):
     return summary
 
 
+_stats_lock = Lock()
+_stats_cache = {}
+_stats_generation = 0
+
+
+def invalidate_stats(class_id):
+    global _stats_generation
+    with _stats_lock:
+        _stats_generation += 1
+        for key in list(_stats_cache):
+            if key[0] == class_id:
+                del _stats_cache[key]
+
+
 _category_cache = {}
 _CATEGORY_CACHE_MAX = 5000
 
@@ -3678,8 +3543,9 @@ def categorize_conversations(convos):
     labels = {}
     fresh = []
     for key, text in zip(keys, convos):
-        if key in _category_cache:
-            labels[key] = _category_cache[key]
+        cached = _category_cache.get(key)
+        if cached is not None:
+            labels[key] = cached
         elif key not in labels and text not in fresh:
             fresh.append(text)
     if fresh:
@@ -3778,8 +3644,7 @@ def stats():
     each member's conversations for this class. This keeps a teacher's analytics
     to their own class (no cross-teacher leakage) and needs no special index.
     """
-    # Every call here is a model generation plus a walk of the class's chats —
-    # the most expensive thing a teacher account can trigger in a loop.
+    # A cache miss can trigger both database reads and model generation.
     if rate_limited(f"teach:{request.uid}", TEACHER_RATE_LIMIT, TEACHER_RATE_WINDOW):
         return jsonify({"error": "Too many requests. Please slow down and try again shortly."}), 429
     data = request.get_json(silent=True) or {}
@@ -3799,6 +3664,12 @@ def stats():
     except (TypeError, ValueError):
         days = 0
     cutoff = (time.time() - days * 86400) if days > 0 else None
+    key = (class_id, days, limit)
+    with _stats_lock:
+        cached = _stats_cache.get(key)
+        generation = _stats_generation
+        if cached and cached[0] > time.monotonic():
+            return jsonify(cached[1])
 
     try:
         # One conversation = one chat doc. A follow-up answer in the same chat must
@@ -3909,52 +3780,14 @@ def stats():
                 "(pre-summary chats).", class_id, legacy_chats, session_count
             )
 
-        # Keep the most recent `limit` conversations (caps categorization cost).
-        convos.sort(key=lambda c: c["last_ts"])
-        convos = convos[-limit:]
-        total_questions = len(convos)
-
-        categories = categorize_conversations([c["context"] for c in convos])
-        # The model words the same topic slightly differently between calls
-        # ("Photosynthesis" / "photosynthesis "), so merge on a normalised key and
-        # show the first spelling seen.
-        cat_counts, cat_names = {}, {}
-        for c in categories:
-            key = " ".join(c.lower().split())
-            cat_names.setdefault(key, c.strip())
-            cat_counts[key] = cat_counts.get(key, 0) + 1
-
-        sorted_cats = sorted(((cat_names[k], v) for k, v in cat_counts.items()),
-                             key=lambda x: x[1], reverse=True)
-
-        # Openings a class keeps coming back to. Grouped case/whitespace-insensitively
-        # so "What is osmosis?" and "what is osmosis" are one row, labelled with the
-        # first wording seen.
-        repeats = _group_questions(
-            (c["last_ts"], c["opening"], c["uid"]) for c in convos
-        )[:8]
-
-        # Gaps, most-asked first — the dashboard leads with them, so frequency
-        # matters more than recency here.
-        unanswered = _group_questions(gaps)[:25]
-        learning_gaps = _group_questions(learning)[:25]
-        behavior_concerns = _group_questions(concerns)[:25]
-
-        return jsonify({
-            "total_questions": total_questions,
-            "total_sessions": session_count,   # every chat ever; not date-windowed
-            "students_total": len(member_uids),
-            "students_active": len({c["uid"] for c in convos}),
-            "grounded_conversations": sum(1 for c in convos if not c["gapped"]),
-            "categories": [{"name": k, "count": v} for k, v in sorted_cats],
-            "repeats": repeats,
-            "unanswered": unanswered,
-            "unanswered_count": len(gaps),
-            "learning_gaps": learning_gaps,
-            "learning_gap_count": len(learning),
-            "behavior_concerns": behavior_concerns,
-            "behavior_concern_count": len(concerns),
-        })
+        result = dashboard(convos, gaps, learning, concerns, session_count, member_uids,
+                           limit, categorize_conversations)
+        with _stats_lock:
+            if generation == _stats_generation:
+                if len(_stats_cache) >= 128:
+                    _stats_cache.clear()
+                _stats_cache[key] = (time.monotonic() + 30, result)
+        return jsonify(result)
     except Exception as e:
         return server_error("Stats failed.", e)
 
@@ -3967,7 +3800,7 @@ class ExtractError(Exception):
         self.status = status
 
 
-def extract_file_text(file, max_chars=MAX_EXTRACT_CHARS):
+def extract_file_text(file, max_chars=MAX_EXTRACT_CHARS, page_parts=None):
     """Plain text out of an uploaded .pdf/.docx/.txt/.md/.csv → (text, truncated).
 
     Shared by the teacher upload (chunked into Pinecone) and the student upload
@@ -3980,7 +3813,7 @@ def extract_file_text(file, max_chars=MAX_EXTRACT_CHARS):
             if pypdf is None:
                 raise ExtractError("pypdf not installed", status=500)
             reader = pypdf.PdfReader(file.stream)
-            text = "\n".join(page.extract_text() or "" for page in reader.pages)
+            text = ingestion.bounded_pages(reader.pages, max_chars, page_parts)
         elif fname.endswith(".docx"):
             if DocxDocument is None:
                 raise ExtractError("python-docx not installed", status=500)
@@ -4022,6 +3855,21 @@ def extract_file_text(file, max_chars=MAX_EXTRACT_CHARS):
     return text, truncated
 
 
+@app.post("/upload/status")
+@require_teacher
+def upload_status():
+    data = request.get_json(silent=True) or {}
+    course = str(data.get("class_id") or "")
+    token = str(data.get("upload_token") or "")
+    if not class_owned_by(course, request.uid):
+        return jsonify({"error": "Unknown course."}), 403
+    if not re.fullmatch(r"[0-9a-f]{32}", token):
+        return jsonify({"error": "Invalid upload identifier."}), 400
+    ref = db.collection("Classes").document(course)
+    result = ingestion.status(db.transaction(), ref, token, data.get("cancel") is True)
+    return jsonify(result)
+
+
 @app.route('/upload', methods=['POST'])
 @require_teacher
 def upload():
@@ -4035,12 +3883,25 @@ def upload():
     if not file or not file.filename:
         return jsonify({"error": "No file provided"}), 400
 
+    token = request.form.get("upload_token") or ""
+    if token and not re.fullmatch(r"[0-9a-f]{32}", token):
+        return jsonify({"error": "Invalid upload identifier."}), 400
     try:
-        text, truncated = extract_file_text(file)
+        page_parts = []
+        text, truncated = extract_file_text(file, page_parts=page_parts)
     except ExtractError as e:
         return jsonify({"error": str(e)}), e.status
 
-    chunks = chunk_text(text)
+    pages = []
+    if page_parts:
+        chunks = []
+        for number, part in enumerate(page_parts, 1):
+            group = chunk_text(part)
+            chunks.extend(group)
+            pages.extend([number] * len(group))
+        del page_parts
+    else:
+        chunks = chunk_text(text)
     # Drop the source text (and its normalized copy inside chunk_text) before we
     # start embedding — on a small instance these copies add up fast.
     del text
@@ -4048,46 +3909,21 @@ def upload():
     if not chunks:
         return jsonify({"error": "File produced no usable text chunks"}), 400
 
-    # Embed many chunks per request and upsert a batch at a time. Batching the
-    # embeddings is what keeps a multi-chunk document fast enough to finish inside
-    # the host's request window (sequential per-chunk calls were timing out → 503),
-    # and processing a batch at a time keeps peak memory flat for large files.
-    # llm.embed_documents splits into requests of at most 16 inputs for the server.
-    BATCH = 48
-    source = file.filename
-    base_id = f"file_{int(time.time() * 1000)}"
-    stored = 0
-
     try:
-        for start in range(0, len(chunks), BATCH):
-            group = chunks[start:start + BATCH]
-            vectors = llm.embed_documents(group, source)
-            pending = [
-                {"id": f"{base_id}_{start + j}", "values": vectors[j],
-                 "metadata": {"text": group[j], "source": source,
-                              "chunk": start + j, "kind": "course_document",
-                              "embed_model": llm.embed_model()}}
-                for j in range(len(group))
-            ]
-            pinecone_index.upsert(vectors=pending, namespace=class_id)
-            stored += len(pending)
-            del vectors, pending, group
-            gc.collect()
+        stored = ingestion.index_document(db, pinecone_index, llm, class_id, file.filename,
+                                          chunks, summarize_document, pages, token)
+    except ingestion.Busy as e:
+        return jsonify({"error": str(e)}), 409
     except llm.EmbeddingsUnavailable as e:
         return retrieval_unavailable(e)
     except Exception as e:
         return server_error("Upload failed while indexing the document.", e)
-
-    gc.collect()
-    # Outline entry so the tutor knows what this document covers. Best effort:
-    # summarize_document falls back to the file name, and a failed write only
-    # means this document is missing from the outline until the next rebuild.
-    try:
-        save_manifest_entry(class_id, base_id, summarize_document(source, chunks))
-    except Exception:
-        logger.exception("Could not save the course outline entry for %s", source)
+    with _manifest_lock:
+        _manifest_cache.pop(class_id, None)
     result = {"chunks": len(chunks), "stored": stored, "total_vectors": class_vector_count(class_id)}
-    if truncated:
+    if not stored:
+        result["warning"] = "This material has already been indexed."
+    elif truncated:
         # Say so rather than silently indexing half a document — a teacher who
         # thinks all of it landed would trust gaps that aren't really gaps.
         result["warning"] = (

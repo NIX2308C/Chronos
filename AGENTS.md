@@ -8,6 +8,8 @@ Chronos is a course grounded AI tutor. Teachers create courses, upload source ma
 
 ## Where to go
 
+Start with `persistence.py` for chat batches and namespace deletion, `ingestion.py` for uploads, `retrieval.py` for reranking, `activities.py` for quiz validation, and `course_stats.py` for analytics totals.
+
 | Task | Start here |
 | --- | --- |
 | Routes, configuration, auth, API contracts | `app.py` (search `@app.route`); `web/auth.js`; `android/.../net/Api.kt` |
@@ -39,7 +41,7 @@ Chronos is a course grounded AI tutor. Teachers create courses, upload source ma
 ## Working locally
 
 - Python dependencies: `pip install -r requirements.txt`. The real `.env` secrets are in the cloud, so local end-to-end testing of `app.py` will not work. With cloud credentials, run `waitress-serve --port=5000 app:app`.
-- Offline Python checks are plain scripts: `python tests/test_profanity.py`, `test_security.py`, `test_stats_grouping.py`, `test_student_context.py`, `test_student_profile.py`, `test_quiz_answers.py`, `test_tutor_flow.py`, `test_llm.py` (fake OpenAI-compatible server). Backend import tests need a throwaway `TEACHER_SIGNUP_CODE` of at least 12 characters, dummy `PINECONE_API_KEY`, and a syntactically valid (fake) `FIREBASE_CREDENTIALS_JSON`; external services are stubbed. Other local tests should work. Run relevant scripts after edits.
+- Offline checks use `python tests/run_offline.py` with fake service clients. Each script runs separately.
 - Android uses Gradle Kotlin DSL and Compose. From `android/`, run `.\gradlew.bat testDebugUnitTest` for local unit tests. Firebase build properties `fbApiKey`, `fbProjectId`, `fbAppId` are supplied externally; backend host defaults to `chronos.tevproject.com` and can be overridden with `-PchronosHost=...`. See `android/app/build.gradle.kts`.
 - `docs/OLLAMA.md` and `docs/OLLAMA_TASK.md` are historical (superseded by the README's "Connecting a model"). `docs/ANDROID.md` and `docs/COMMIT_LOG.md` are historical context; inspect the current Android source for actual capabilities. README is useful for concepts and deployment but may lag the native app.
 

@@ -72,3 +72,35 @@ def dashboard(convos, gaps, learning, concerns, session_count, member_uids, limi
         "behavior_concerns": behavior_concerns,
         "behavior_concern_count": len(concerns),
     }
+
+
+def activity_series(convos, gaps, days, end):
+    """Count last-active chats, distinct students, coverage and gaps per interval."""
+    dated = [c for c in convos if c["last_ts"] > 0]
+    times = [c["last_ts"] for c in dated] + [t for t, _, _ in gaps if t > 0]
+    if not times:
+        return []
+    start = end - days * 86400 if days else min(min(times), end - 86400)
+    count = {7: 7, 30: 10}.get(days, min(12, max(1, int((end-start)/86400))))
+    width = (end - start) / count
+    bins = [dict(start=int(start+i*width), end=int(start+(i+1)*width),
+                 chats=0, students=set(), covered=0, gaps=0) for i in range(count)]
+
+    def bucket(ts):
+        return bins[min(count-1, max(0, int((ts-start)/width)))]
+
+    for c in dated:
+        if c["last_ts"] < start:
+            continue
+        row = bucket(c["last_ts"])
+        row["chats"] += 1
+        row["students"].add(c["uid"])
+        row["covered"] += int(not c["gapped"])
+    for ts, _, _ in gaps:
+        if ts > 0 and ts >= start:
+            bucket(ts)["gaps"] += 1
+    for row in bins:
+        row["students"] = len(row["students"])
+        covered = row.pop("covered")
+        row["coverage"] = round(100*covered/row["chats"]) if row["chats"] else None
+    return bins

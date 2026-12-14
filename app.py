@@ -23,7 +23,7 @@ from persistence import save_turn, delete_namespace
 from activities import parse_activity, _decline_reason
 import ingestion
 from retrieval import rerank
-from course_stats import dashboard, _group_questions
+from course_stats import dashboard, _group_questions, activity_series
 import agent_tools
 import llm
 import prompts
@@ -3663,7 +3663,9 @@ def stats():
         days = int(data.get("days", 0))
     except (TypeError, ValueError):
         days = 0
-    cutoff = (time.time() - days * 86400) if days > 0 else None
+    window_end = time.time()
+    days = max(0, min(days, 36500))
+    cutoff = (window_end - days * 86400) if days else None
     key = (class_id, days, limit)
     with _stats_lock:
         cached = _stats_cache.get(key)
@@ -3782,6 +3784,7 @@ def stats():
 
         result = dashboard(convos, gaps, learning, concerns, session_count, member_uids,
                            limit, categorize_conversations)
+        result["activity"] = activity_series(convos, gaps, days, window_end)
         with _stats_lock:
             if generation == _stats_generation:
                 if len(_stats_cache) >= 128:

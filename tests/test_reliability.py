@@ -121,6 +121,22 @@ def check_sources():
     assert "Osmosis?" not in block
 
 
+def check_activity_series():
+    end = 1_800_000_000
+    day = 86400
+    rows = [{"last_ts": end - offset, "uid": uid, "gapped": gap}
+            for offset,uid,gap in [(0,"a",True),(1,"a",False),(2,"b",False),(7*day,"c",True),(9*day,"d",False)]]
+    gaps = [(end, "example", "a"), (end-8*day,"old","d")]
+    week = A.activity_series(rows, gaps, 7, end)
+    assert len(week) == 7 and sum(b["chats"] for b in week) == 4
+    assert week[0]["coverage"] == 0 and week[1]["coverage"] is None
+    assert week[-1]["coverage"] == 67 and week[-1]["students"] == 2
+    assert sum(b["gaps"] for b in week) == 1
+    assert len(A.activity_series(rows, gaps, 30, end)) == 10
+    assert sum(b["chats"] for b in A.activity_series(rows, gaps, 0, end)) == 5
+    assert A.activity_series([], [], 0, end) == []
+
+
 def check_stats():
     db = Mock()
     members = [NS(id="a"), NS(id="b")]
@@ -144,6 +160,6 @@ def check_stats():
 
 
 if __name__ == "__main__":
-    for check in (check_quiz, check_batch, check_ingestion, check_cancel, check_memory, check_sources, check_stats):
+    for check in (check_quiz, check_batch, check_ingestion, check_cancel, check_memory, check_sources, check_activity_series, check_stats):
         check()
         print("ok", check.__name__)

@@ -178,17 +178,13 @@ upd = A.profile_update("class_bio", "What is osmosis again?",
 assert upd["class_id"] == "class_bio", upd
 # Only this exchange's gap is counted. Counting the whole accumulated list would
 # re-count every earlier gap on every single message.
-keys = [k for k in upd if k.startswith("gap_counts.")]
-assert keys == ["gap_counts.what is osmosis again"], keys
-# A message with no words leaves the profile completely untouched.
+assert list(upd["gap_counts"]) == ["what is osmosis again"]
 assert A.profile_update("class_bio", "   ", {}, BIO) == {}
 # Once the cap is reached, a brand-new sticking point is dropped rather than
 # growing the document without bound; an existing one still counts up.
 full = dict(BIO, gap_counts={"g%d" % i: 1 for i in range(SP.PROFILE_MAX_GAPS)})
-assert not [k for k in A.profile_update("class_bio", "a new thing",
-                                        {"learning_gaps": ["a new thing"]}, full)
-            if k.startswith("gap_counts.")]
-assert [k for k in A.profile_update("class_bio", "g0", {"learning_gaps": ["g0"]}, full)
-        if k.startswith("gap_counts.")] == ["gap_counts.g0"]
+assert "gap_counts" not in A.profile_update("class_bio", "a new thing",
+                                              {"learning_gaps": ["a new thing"]}, full)
+assert list(A.profile_update("class_bio", "g0", {"learning_gaps": ["g0"]}, full)["gap_counts"]) == ["g0"]
 
 print("ok - a student's profile is sealed inside one class")

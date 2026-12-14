@@ -134,6 +134,7 @@ def test_preferences_route():
 # ---------- /chat with nothing retrieved ----------
 
 def _chat_fakes(calls):
+    A.save_turn = lambda *args: None  # batch contract covered by test_reliability
     class _Msgs:
         def add(self, doc): pass
         def order_by(self, *a, **k): return self

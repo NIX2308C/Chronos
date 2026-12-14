@@ -247,6 +247,7 @@ def test_errors_raise():
 # ---------- the routes, end to end through the endpoint ----------
 
 def _route_fakes(settings):
+    A.save_turn = lambda *args: None  # batch contract covered by test_reliability
     A.verify_user = lambda: {"uid": "stu", "email": "s@example.test"}
     A.get_role = lambda _uid: "student"
     A.user_in_class = lambda *a, **k: True

@@ -8,76 +8,8 @@
 <!-- Icons block rather than swap, so a slow font never shows its ligature names as text. -->
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&amp;display=block" rel="stylesheet"/>
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;0,6..72,500;0,6..72,600&amp;family=Schibsted+Grotesk:ital,wght@0,400;0,500;0,600;0,700;1,400&amp;display=swap" rel="stylesheet"/>
-<link href="transition.css?v=editorial1" rel="stylesheet"/>
-<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
-<script id="tailwind-config">
-    // Token NAMES are Material-Design-shaped and are baked into class strings the
-    // page's JS builds at runtime — so a restyle remaps the VALUES here and never
-    // renames the tokens. Colours are CSS-variable channels from theme.css, so dark mode is automatic.
-    tailwind.config = {
-        darkMode: "class",
-        theme: {
-            extend: {
-                "colors": {
-                    // Ink palette: channels live in theme.css, so dark mode needs no overrides.
-                    "background": "rgb(var(--k-page) / <alpha-value>)",
-                    "surface": "rgb(var(--k-page) / <alpha-value>)",
-                    "surface-bright": "rgb(var(--k-paper) / <alpha-value>)",
-                    "surface-container-lowest": "rgb(var(--k-page) / <alpha-value>)",
-                    "surface-container-low": "rgb(var(--k-paper) / <alpha-value>)",
-                    "surface-container": "rgb(var(--k-side) / <alpha-value>)",
-                    "surface-container-high": "rgb(var(--k-hi) / <alpha-value>)",
-                    "surface-container-highest": "rgb(var(--k-hi2) / <alpha-value>)",
-                    "surface-variant": "rgb(var(--k-hi) / <alpha-value>)",
-                    "surface-dim": "rgb(var(--k-hi) / <alpha-value>)",
-                    "surface-tint": "rgb(var(--k-accent) / <alpha-value>)",
-                    "on-background": "rgb(var(--k-ink) / <alpha-value>)",
-                    "on-surface": "rgb(var(--k-ink) / <alpha-value>)",
-                    "on-surface-variant": "rgb(var(--k-sub) / <alpha-value>)",
-                    "outline": "rgb(var(--k-edge) / <alpha-value>)",
-                    "outline-variant": "rgb(var(--k-rule) / <alpha-value>)",
-                    "primary": "rgb(var(--k-accent) / <alpha-value>)",
-                    "on-primary": "rgb(var(--k-on-accent) / <alpha-value>)",
-                    "primary-container": "rgb(var(--k-accent-soft) / <alpha-value>)",
-                    "on-primary-container": "rgb(var(--k-accent-d) / <alpha-value>)",
-                    "tertiary": "rgb(var(--k-accent) / <alpha-value>)",
-                    "tertiary-fixed-dim": "rgb(var(--k-accent) / <alpha-value>)",
-                    "on-tertiary": "rgb(var(--k-on-accent) / <alpha-value>)",
-                    "tertiary-container": "rgb(var(--k-accent-soft) / <alpha-value>)",
-                    "on-tertiary-container": "rgb(var(--k-accent-d) / <alpha-value>)",
-                    "secondary": "rgb(var(--k-gold) / <alpha-value>)",
-                    "on-secondary": "rgb(var(--k-on-accent) / <alpha-value>)",
-                    "secondary-container": "rgb(var(--k-gold-soft) / <alpha-value>)",
-                    "on-secondary-container": "rgb(var(--k-gold) / <alpha-value>)",
-                    "error": "rgb(var(--k-danger) / <alpha-value>)",
-                    "on-error": "rgb(var(--k-on-accent) / <alpha-value>)",
-                    "error-container": "rgb(var(--k-danger-soft) / <alpha-value>)",
-                    "on-error-container": "rgb(var(--k-danger) / <alpha-value>)"
-                },
-                "borderRadius": { "DEFAULT": "8px", "sm": "6px", "md": "8px", "lg": "12px", "xl": "16px", "2xl": "20px", "3xl": "24px", "full": "9999px" },
-                "spacing": {
-                    "stack-sm": "0.5rem", "gutter": "1.5rem", "margin-mobile": "1rem",
-                    "margin-desktop": "2rem", "stack-lg": "2rem", "stack-md": "1rem", "container-max": "1280px"
-                },
-                "fontFamily": {
-                    "headline-xl": ["Newsreader","serif"], "headline-lg": ["Newsreader","serif"], "headline-lg-mobile": ["Newsreader","serif"],
-                    "label-md": ["Schibsted Grotesk","sans-serif"], "headline-md": ["Newsreader","serif"], "body-lg": ["Schibsted Grotesk","sans-serif"],
-                    "label-sm": ["Schibsted Grotesk","sans-serif"], "body-md": ["Schibsted Grotesk","sans-serif"]
-                },
-                "fontSize": {
-                    "headline-xl": ["46px", { "lineHeight": "48px", "letterSpacing": "0.005em", "fontWeight": "400" }],
-                    "headline-lg": ["32px", { "lineHeight": "34px", "fontWeight": "400" }],
-                    "headline-lg-mobile": ["24px", { "lineHeight": "26px", "fontWeight": "400" }],
-                    "label-md": ["14px", { "lineHeight": "20px", "letterSpacing": "0.01em", "fontWeight": "600" }],
-                    "headline-md": ["24px", { "lineHeight": "26px", "fontWeight": "400" }],
-                    "body-lg": ["18px", { "lineHeight": "28px", "fontWeight": "400" }],
-                    "label-sm": ["11px", { "lineHeight": "16px", "letterSpacing": "0.12em", "fontWeight": "600" }],
-                    "body-md": ["15px", { "lineHeight": "24px", "fontWeight": "400" }]
-                }
-            }
-        }
-    }
-</script>
+<link href="transition.css?v=motion1" rel="stylesheet"/>
+
 <style>
     /* Custom components use these vars so they follow the theme on their own;
        theme.css only has to repoint the Tailwind-generated utility classes. */
@@ -340,6 +272,76 @@
 <script src="maintenance.js" defer></script>
 </head>
 <body>
+<script src="transition.js?v=motion1"></script>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    // Token NAMES are Material-Design-shaped and are baked into class strings the
+    // page's JS builds at runtime — so a restyle remaps the VALUES here and never
+    // renames the tokens. Colours are CSS-variable channels from theme.css, so dark mode is automatic.
+    tailwind.config = {
+        darkMode: "class",
+        theme: {
+            extend: {
+                "colors": {
+                    // Ink palette: channels live in theme.css, so dark mode needs no overrides.
+                    "background": "rgb(var(--k-page) / <alpha-value>)",
+                    "surface": "rgb(var(--k-page) / <alpha-value>)",
+                    "surface-bright": "rgb(var(--k-paper) / <alpha-value>)",
+                    "surface-container-lowest": "rgb(var(--k-page) / <alpha-value>)",
+                    "surface-container-low": "rgb(var(--k-paper) / <alpha-value>)",
+                    "surface-container": "rgb(var(--k-side) / <alpha-value>)",
+                    "surface-container-high": "rgb(var(--k-hi) / <alpha-value>)",
+                    "surface-container-highest": "rgb(var(--k-hi2) / <alpha-value>)",
+                    "surface-variant": "rgb(var(--k-hi) / <alpha-value>)",
+                    "surface-dim": "rgb(var(--k-hi) / <alpha-value>)",
+                    "surface-tint": "rgb(var(--k-accent) / <alpha-value>)",
+                    "on-background": "rgb(var(--k-ink) / <alpha-value>)",
+                    "on-surface": "rgb(var(--k-ink) / <alpha-value>)",
+                    "on-surface-variant": "rgb(var(--k-sub) / <alpha-value>)",
+                    "outline": "rgb(var(--k-edge) / <alpha-value>)",
+                    "outline-variant": "rgb(var(--k-rule) / <alpha-value>)",
+                    "primary": "rgb(var(--k-accent) / <alpha-value>)",
+                    "on-primary": "rgb(var(--k-on-accent) / <alpha-value>)",
+                    "primary-container": "rgb(var(--k-accent-soft) / <alpha-value>)",
+                    "on-primary-container": "rgb(var(--k-accent-d) / <alpha-value>)",
+                    "tertiary": "rgb(var(--k-accent) / <alpha-value>)",
+                    "tertiary-fixed-dim": "rgb(var(--k-accent) / <alpha-value>)",
+                    "on-tertiary": "rgb(var(--k-on-accent) / <alpha-value>)",
+                    "tertiary-container": "rgb(var(--k-accent-soft) / <alpha-value>)",
+                    "on-tertiary-container": "rgb(var(--k-accent-d) / <alpha-value>)",
+                    "secondary": "rgb(var(--k-gold) / <alpha-value>)",
+                    "on-secondary": "rgb(var(--k-on-accent) / <alpha-value>)",
+                    "secondary-container": "rgb(var(--k-gold-soft) / <alpha-value>)",
+                    "on-secondary-container": "rgb(var(--k-gold) / <alpha-value>)",
+                    "error": "rgb(var(--k-danger) / <alpha-value>)",
+                    "on-error": "rgb(var(--k-on-accent) / <alpha-value>)",
+                    "error-container": "rgb(var(--k-danger-soft) / <alpha-value>)",
+                    "on-error-container": "rgb(var(--k-danger) / <alpha-value>)"
+                },
+                "borderRadius": { "DEFAULT": "8px", "sm": "6px", "md": "8px", "lg": "12px", "xl": "16px", "2xl": "20px", "3xl": "24px", "full": "9999px" },
+                "spacing": {
+                    "stack-sm": "0.5rem", "gutter": "1.5rem", "margin-mobile": "1rem",
+                    "margin-desktop": "2rem", "stack-lg": "2rem", "stack-md": "1rem", "container-max": "1280px"
+                },
+                "fontFamily": {
+                    "headline-xl": ["Newsreader","serif"], "headline-lg": ["Newsreader","serif"], "headline-lg-mobile": ["Newsreader","serif"],
+                    "label-md": ["Schibsted Grotesk","sans-serif"], "headline-md": ["Newsreader","serif"], "body-lg": ["Schibsted Grotesk","sans-serif"],
+                    "label-sm": ["Schibsted Grotesk","sans-serif"], "body-md": ["Schibsted Grotesk","sans-serif"]
+                },
+                "fontSize": {
+                    "headline-xl": ["46px", { "lineHeight": "48px", "letterSpacing": "0.005em", "fontWeight": "400" }],
+                    "headline-lg": ["32px", { "lineHeight": "34px", "fontWeight": "400" }],
+                    "headline-lg-mobile": ["24px", { "lineHeight": "26px", "fontWeight": "400" }],
+                    "label-md": ["14px", { "lineHeight": "20px", "letterSpacing": "0.01em", "fontWeight": "600" }],
+                    "headline-md": ["24px", { "lineHeight": "26px", "fontWeight": "400" }],
+                    "body-lg": ["18px", { "lineHeight": "28px", "fontWeight": "400" }],
+                    "label-sm": ["11px", { "lineHeight": "16px", "letterSpacing": "0.12em", "fontWeight": "600" }],
+                    "body-md": ["15px", { "lineHeight": "24px", "fontWeight": "400" }]
+                }
+            }
+        }
+    }
+</script>
 
 <!-- Join-a-course dialog. With no courses yet it is the whole app (no close button);
      opened from the sidebar it is a normal dialog with an explicit Close. -->
@@ -475,7 +477,6 @@
 <script src="auth.js"></script>
 <script src="theme.js?v=editorial1"></script>
 <script src="mobile.js?v=ink2"></script>
-<script src="transition.js?v=ink2"></script>
 <script src="settings.js?v=ink2"></script>
 <script>
   // Backend base (same-origin in deployment; dev server via Live Server/file://).
@@ -605,7 +606,7 @@
       const [messages,files]=await Promise.all([loadMessages(c),fetchFiles(c)]);
       return {messages,files};
     },data=>commitChat(c,id,classId,data),
-    {label:"Opening conversation",onError:()=>fileErr("Could not open that conversation. Please try again.")});
+    {label:"Opening conversation",onError:()=>{moveChatInd();fileErr("Could not open that conversation. Please try again.");}});
     if(switched||!document.querySelector("[data-chat-col]").hasAttribute("aria-busy")){
       navigationBusy=false;updateComposer();
     }
@@ -679,7 +680,7 @@
       const it=document.createElement("button");
       it.className="chat-open";it.type="button";it.title=c.title;
       it.textContent=c.title;
-      it.onclick=()=>selectChat(c.id);
+      it.onclick=()=>{moveChatInd(row);selectChat(c.id);};
       const warm=()=>warmChat(c);
       row.addEventListener("pointerenter",warm,{passive:true});
       it.addEventListener("focus",warm);
@@ -698,12 +699,12 @@
   }
 
   // The active-conversation highlight is one element that slides to the new row.
-  function moveChatInd(){
-    const list=els.chatList,row=list.querySelector(".chat-row.on");
+  function moveChatInd(row=els.chatList.querySelector(".chat-row.on")){
+    const list=els.chatList;
     if(!chatInd)chatInd=document.createElement("div");
     chatInd.className="chat-ind"+(chatInd.dataset.ready?" ready":"");
     chatInd.setAttribute("aria-hidden","true");
-    list.appendChild(chatInd);   // renderSidebar wipes the list; re-attach the same element so it can animate
+    if(chatInd.parentNode!==list)list.prepend(chatInd);
     if(!row){chatInd.classList.remove("ready");chatInd.dataset.ready="";return;}
     const y=row.offsetTop,h=row.offsetHeight;
     if(!chatInd.dataset.ready||motionReduced()){
@@ -2260,7 +2261,7 @@
       info.role==="teacher"?showTeacherNoClassGate():showJoinGate();
     }else await loadChats(started.chats,true);
     checkServer();setInterval(checkServer,15000);
-  }).catch(e=>showPageError((e&&e.message)||"Something went wrong. Please refresh."));
+  }).catch(e=>showPageError((e&&e.message)||"Something went wrong. Please refresh.")).finally(ChronosNav.finishLoading);
 </script>
 
 <!-- How-it-works tour: Settings → Account → Replay tour. -->

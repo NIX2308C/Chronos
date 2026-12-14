@@ -13,47 +13,114 @@
   animation-timing-function: var(--ease);
 }
 
-/* Views that swap content in place (chats, courses, ranges). */
+/* Share the welcome illustration's orbit and half-turn from ink.css. */
+.docent-boot {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: grid;
+  place-items: center;
+  background: var(--page);
+  transition: opacity .18s var(--ease);
+}
+.docent-boot.depart { opacity: 0; pointer-events: none; }
+.docent-loader {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  color: var(--sub);
+  font: 500 14px/1.4 "Schibsted Grotesk", system-ui, sans-serif;
+  text-align: center;
+}
+.docent-loader svg { width: 88px; height: 88px; color: var(--accent); }
+.sand-clock, .sand-orbit { transform-origin: 40px 40px; }
+.sand-top { transform-origin: 40px 38px; }
+.sand-base { transform-origin: 40px 52px; transform: scale(.7); }
+.sand-stream { opacity: 0; }
+@keyframes sand-empty { 0% { transform: scale(1); } 56%,100% { transform: scale(0); } }
+@keyframes sand-fill { 0% { transform: scale(0); } 64%,100% { transform: scale(1); } }
+@keyframes sand-flow { 0%,60%,100% { opacity: 0; } 8%,52% { opacity: 1; } }
+
+/* Leave the current view in place and keep the status in the visible pane. */
 .chronos-view-host { position: relative; }
 .chronos-view-loading {
   position: absolute;
-  top: 0;
+  top: 50%;
   left: 0;
   right: 0;
-  height: 2px;
+  height: 0;
   z-index: 5;
-  overflow: hidden;
   pointer-events: none;
 }
+#statsView .chronos-view-loading { position: sticky; }
 .chronos-view-loading[hidden] { display: none; }
-.chronos-view-loading { border-radius: 2px; }
-.chronos-view-loading::before {
+.chronos-view-loading .docent-loader {
+  width: fit-content;
+  margin: auto;
+  transform: translateY(-50%);
+  padding: 18px 24px;
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+  background: var(--page);
+  box-shadow: 0 12px 40px rgb(0 0 0 / .12);
+  gap: 8px;
+}
+.chronos-view-loading svg { width: 56px; height: 56px; }
+
+/* The moving surface stays behind the controls, including in the fixed tab bar. */
+.motion-group { isolation: isolate; }
+.motion-group:not(.ink-tabbar) { position: relative; }
+.motion-track::before {
   content: "";
   position: absolute;
-  inset: 0 auto 0 0;
-  width: 38%;
-  background: var(--accent);
-  animation: chronos-view-slide 1s ease-in-out infinite;
+  z-index: -1;
+  pointer-events: none;
+  top: 0;
+  left: 0;
+  width: var(--track-w);
+  height: var(--track-h);
+  transform: translate(var(--track-x),var(--track-y));
+  background: var(--accent-soft);
+  border-radius: var(--r-sm);
 }
-@keyframes chronos-view-slide {
-  from { transform: translateX(-100%); }
-  to { transform: translateX(270%); }
+.seg.motion-track::before { border-radius: 6px; }
+.motion-track.side-nav::before { box-shadow: inset 3px 0 var(--accent); }
+html .motion-track:is(.seg,.side-nav,.ink-tabbar) > :is(.on,[aria-pressed="true"],[aria-selected="true"]) {
+  background: transparent;
 }
-.chronos-view-reveal [data-transition-content] { animation: ink-bleed .3s var(--ease) both; }
-
-.chronos-sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
+@keyframes icon-nod {
+  40% { transform: translateY(-2px) rotate(-12deg) scale(1.12); }
+  72% { transform: rotate(5deg); }
 }
-
+@keyframes icon-dial { to { transform: rotate(90deg); } }
+@keyframes icon-rise { 45% { transform: translateY(-3px) scaleY(1.16); } }
+@keyframes loader-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .docent-loader { animation: loader-in .18s var(--ease) both; }
+  .sand-clock { animation: docent-turn 1.75s ease-in-out infinite; }
+  .sand-orbit { animation: docent-orbit 9s linear infinite; }
+  .sand-top { animation: sand-empty 1.75s linear infinite; }
+  .sand-base { animation: sand-fill 1.75s linear infinite; }
+  .sand-stream { animation: sand-flow 1.75s linear infinite; }
+  .motion-track::before, #chatList .chat-ind.ready:not(.jump) {
+    transition: transform .3s var(--quart), width .3s var(--quart), height .3s var(--quart), opacity .18s;
+  }
+  :is(.side,.ink-tabbar) :is(a,button):is(:hover,:focus-visible) :is(.msym,.material-symbols-outlined):not(.spin) {
+    display: inline-block;
+    animation: icon-nod .4s var(--ease);
+  }
+  .side :is(#settingsBtn,[data-theme-toggle]):is(:hover,:focus-visible) :is(.msym,.material-symbols-outlined):not(.spin) {
+    animation: icon-dial .42s var(--quart) both;
+  }
+  :is(.side,.ink-tabbar) a[href="/teacher-stats"]:is(:hover,:focus-visible) :is(.msym,.material-symbols-outlined):not(.spin) {
+    animation-name: icon-rise;
+  }
+  :is(.side,.ink-tabbar) :is(a,button):active :is(.msym,.material-symbols-outlined):not(.spin) { scale: .88; }
+  .chronos-view-reveal [data-transition-content] { animation: ink-bleed .3s var(--ease) both; }
+}
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
-  .chronos-view-loading::before { animation: none; width: 100%; opacity: .5; }
-  .chronos-view-reveal [data-transition-content] { animation: none; }
+  .docent-boot { transition: none; }
 }
 
 @media (prefers-reduced-motion: no-preference) {

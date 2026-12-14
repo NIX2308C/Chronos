@@ -10,7 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;0,6..72,500&family=Schibsted+Grotesk:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet"/>
 <!-- Icons block rather than swap, so a slow font never shows its ligature names as text. -->
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block" rel="stylesheet"/>
-<link href="transition.css?v=editorial1" rel="stylesheet"/>
+<link href="transition.css?v=motion1" rel="stylesheet"/>
 <link href="theme.css?v=editorial1" rel="stylesheet"/>
 <link href="settings.css?v=ink2" rel="stylesheet"/>
 <link href="mobile.css?v=ink2" rel="stylesheet"/>
@@ -28,6 +28,8 @@
 <script src="maintenance.js" defer></script>
 </head>
 <body>
+<script src="transition.js?v=motion1"></script>
+
 
 <div id="app" class="app">
 
@@ -226,7 +228,6 @@
 <script src="auth.js"></script>
 <script src="theme.js?v=editorial1"></script>
 <script src="mobile.js?v=ink2"></script>
-<script src="transition.js?v=ink2"></script>
 <script src="settings.js?v=ink2"></script>
 <script>
   let RULES=[],CLASSES=[],ACTIVE_CLASS=null,SETTINGS=null,uploading=false;
@@ -911,7 +912,7 @@
   }).catch(e=>{
     $("classSelect").textContent="";
     showToast((e&&e.message)||"Something went wrong. Please refresh.",false);
-  });
+  }).finally(ChronosNav.finishLoading);
 </script>
 
 <!-- How-it-works tour: Settings → Account → Replay tour. -->

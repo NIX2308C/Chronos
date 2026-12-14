@@ -111,7 +111,7 @@
         </div>
 
         <div id="uploadCard" class="card upload-card hidden" role="status" aria-live="polite">
-          <div class="upload-top"><span id="uploadName" class="trunc"></span><span id="uploadStage"></span></div>
+          <div class="upload-top"><span id="uploadName" class="trunc"></span><span id="uploadStage"></span><button type="button" id="cancelIndex" class="kbtn kbtn-ghost hidden">Cancel</button></div>
           <div class="upload-track"><div id="uploadBar"></div></div>
         </div>
 
@@ -630,8 +630,9 @@
       if(!r.source)return;
       const parts=String(r.id||"").split("_");
       const ts=parts.length>1?parseInt(parts[1],10):NaN;
-      if(!map.has(r.source))map.set(r.source,{name:r.source,ids:[],ts:null,base:parts.length>1?parts[0]+"_"+parts[1]:""});
-      const d=map.get(r.source);
+      const base=parts.length>1?parts[0]+"_"+parts[1]:r.source;
+      if(!map.has(base))map.set(base,{name:r.source,ids:[],ts:null,base});
+      const d=map.get(base);
       d.ids.push(r.id);
       if(isFinite(ts)&&(d.ts===null||ts<d.ts))d.ts=ts;
     });
@@ -717,8 +718,6 @@
   }
 
   // ---------- upload ----------
-  // /upload is one request with no progress events, so the bar is indeterminate
-  // and the stage text just names the pipeline step the server is on by then.
   function uploadStage(text){ $("uploadStage").textContent=text; }
 
   async function uploadFile(file){
@@ -726,16 +725,43 @@
     if(!ensureClass())return;
     if(uploading){showToast("One upload at a time.",false);return;}
     uploading=true;
+    const course=ACTIVE_CLASS,token=crypto.randomUUID().replaceAll("-","");
+    const cancel=$("cancelIndex");
+    let finished=false,pollTimer;
+    cancel.disabled=false;
+    cancel.classList.add("hidden");
+    const status=(stop=false)=>api("/upload/status",{class_id:course,upload_token:token,cancel:stop});
+    async function poll(){
+      try{
+        const info=await status();
+        if(finished)return;
+        if(info.active){
+          cancel.classList.remove("hidden");
+          if(info.cancel){cancel.disabled=true;uploadStage("Canceling");return;}
+          const percent=Math.floor(info.done*100/info.total);
+          bar.style.animation="none";
+          bar.style.width=percent+"%";
+          uploadStage(info.done===info.total?"Preparing summary":"Indexing "+info.done+" / "+info.total);
+        }
+      }catch{/* The upload response remains authoritative. */}
+      if(!finished)pollTimer=setTimeout(poll,2500);
+    }
+    const onCancel=cancel.onclick=async()=>{
+      cancel.disabled=true;
+      try{const info=await status(true);if(!finished&&info.cancel)uploadStage("Canceling");}
+      catch{if(!finished){cancel.disabled=false;showToast("Couldn't cancel. Try again.",false);}}
+    };
     const form=new FormData();
     form.append("file",file);
-    form.append("class_id",ACTIVE_CLASS);
+    form.append("class_id",course);
+    form.append("upload_token",token);
     $("uploadName").textContent=file.name;
     uploadStage("Uploading");
     const bar=$("uploadBar");
     bar.style.animation="";
+    bar.style.width="";
     $("uploadCard").classList.remove("hidden");
-    const t1=setTimeout(()=>uploadStage("Reading through it"),1500);
-    const t2=setTimeout(()=>uploadStage("Getting ready for questions"),5000);
+    pollTimer=setTimeout(poll,1500);
     try{
       let res;
       try{res=await Chronos.apiFetch("/upload",{method:"POST",body:form});}
@@ -748,15 +774,16 @@
       if(res.status===413)throw new Error(data.error||"That file is too large to upload.");
       if(res.status===401||res.status===403)throw new Error(data.error||"You're not allowed to upload to this course.");
       if(!res.ok||data.error)throw new Error(data.details||data.error||("Upload failed ("+res.status+")."));
-      clearTimeout(t1);clearTimeout(t2);
+      finished=true;clearTimeout(pollTimer);cancel.classList.add("hidden");
       bar.style.animation="none";
+      bar.style.width="100%";
       uploadStage("Ready");
       if(data.warning)showToast(data.warning,false);
       else showToast(`"${file.name}" added to course material`,true);
-      setTimeout(()=>$("uploadCard").classList.add("hidden"),700);
+      setTimeout(()=>{if(finished&&cancel.onclick===onCancel)$("uploadCard").classList.add("hidden");},700);
       await loadRules();
     }catch(e){
-      clearTimeout(t1);clearTimeout(t2);
+      finished=true;clearTimeout(pollTimer);cancel.classList.add("hidden");
       $("uploadCard").classList.add("hidden");
       showToast(e.message,false);
     }

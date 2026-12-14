@@ -140,7 +140,7 @@
 
         <div class="grid-2">
           <section class="card">
-            <div class="card-hd"><h2 class="card-title">Topics</h2></div>
+            <div class="card-hd"><h2 class="card-title" id="topicsTitle">Topics</h2></div>
             <div class="card-body">
               <div id="topics"></div>
               <p id="topicsEmpty" class="row-empty hidden">No questions in this window yet.</p>
@@ -489,6 +489,7 @@
       renderClasses();
       paintRanges();
       LAST=d;
+      $("topicsTitle").textContent=d.total_questions>200?"Topics (latest 200 conversations)":"Topics";
       animateCount($("kQuestions"),d.total_questions);
       animateCount($("kActive"),d.students_active);
       animateCount($("kGaps"),d.unanswered_count);

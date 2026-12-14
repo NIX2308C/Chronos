@@ -916,7 +916,7 @@
     const inner=document.createElement("div");
     const body=document.createElement("div");
     body.className="source-copy";
-    body.textContent=rules.map(x=>typeof x==="string"?x:((x.label||"Course material")+(x.section?" · section "+x.section:"")+" — "+(x.excerpt||""))).join("\n\n");
+    body.textContent=rules.map(x=>typeof x==="string"?x:((x.label||"Course material")+(x.page?" · page "+x.page:"")+(x.section?" · section "+x.section:"")+" — "+(x.excerpt||""))).join("\n\n");
     inner.appendChild(body);panel.appendChild(inner);d.appendChild(panel);
     s.onclick=()=>{const open=d.classList.toggle("open");s.setAttribute("aria-expanded",String(open));};
     return d;

@@ -125,3 +125,38 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", tabbar);
   else tabbar();
 })();
+
+// Compact navigation retains the course picker, primary actions and account controls.
+(function () {
+  const side=document.getElementById("sideNav");
+  if(!side)return;
+  const app=side.closest(".app"),key="docent-compact-nav";
+  const toggle=document.createElement("button");
+  toggle.type="button";toggle.className="rail-switch ibtn";
+  toggle.setAttribute("aria-controls","sideNav");
+  toggle.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="1.6" fill="none" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16m7-11-3 3 3 3"/></svg>';
+  side.querySelector(".brand").after(toggle);
+  side.querySelectorAll(".nav-link,.side-cta button").forEach(link=>{
+    const label=Array.from(link.childNodes).filter(n=>n.nodeType===3 || !n.matches(".msym,.material-symbols-outlined")).map(n=>n.textContent).join("").trim();
+    if(label){link.title=label;link.setAttribute("aria-label",label);}
+  });
+  const list=side.querySelector("#chatList");
+  if(list){
+    const history=document.createElement("button");
+    history.type="button";history.className="rail-history ibtn";
+    history.setAttribute("aria-label","Show conversations");history.title="Show conversations";
+    history.innerHTML='<span class="msym" aria-hidden="true">history</span>';
+    history.onclick=()=>{set(false);(list.querySelector("button")||toggle).focus();};
+    side.querySelector(".side-cta").after(history);
+  }
+  function set(compact){
+    app.classList.toggle("compact",compact);
+    if(list&&!compact&&typeof window.moveChatInd==="function")requestAnimationFrame(window.moveChatInd);
+    toggle.setAttribute("aria-expanded",String(!compact));
+    toggle.title=compact?"Expand sidebar":"Collapse sidebar";
+    toggle.setAttribute("aria-label",toggle.title);
+    try{localStorage.setItem(key,compact?"1":"0");}catch{}
+  }
+  toggle.onclick=()=>set(!app.classList.contains("compact"));
+  try{set(localStorage.getItem(key)==="1");}catch{set(false);}
+})();

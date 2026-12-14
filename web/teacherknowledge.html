@@ -10,21 +10,21 @@
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;0,6..72,500&family=Schibsted+Grotesk:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet"/>
 <!-- Icons block rather than swap, so a slow font never shows its ligature names as text. -->
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block" rel="stylesheet"/>
-<link href="transition.css?v=ink2" rel="stylesheet"/>
-<link href="theme.css?v=ink2" rel="stylesheet"/>
+<link href="transition.css?v=editorial1" rel="stylesheet"/>
+<link href="theme.css?v=editorial1" rel="stylesheet"/>
 <link href="settings.css?v=ink2" rel="stylesheet"/>
 <link href="mobile.css?v=ink2" rel="stylesheet"/>
-<link href="ink.css?v=ink8" rel="stylesheet"/>
+<link href="ink.css?v=editorial1" rel="stylesheet"/>
 <link href="manifest.json" rel="manifest"/>
 <!-- The manifest carries one theme_color; these two let a browser follow the
      page's own light/dark tokens. A TWA reads the manifest, so its status bar
      stays the light one. -->
-<meta content="#F5F4EF" media="(prefers-color-scheme: light)" name="theme-color"/>
-<meta content="#16171A" media="(prefers-color-scheme: dark)" name="theme-color"/>
+<meta content="#F8F8F6" media="(prefers-color-scheme: light)" name="theme-color"/>
+<meta content="#111412" media="(prefers-color-scheme: dark)" name="theme-color"/>
 <link href="icons/favicon.ico" rel="icon" sizes="16x16 32x32 48x48"/>
 <link href="icons/icon-192.png" rel="icon" type="image/png" sizes="192x192"/>
 <link href="icons/apple-touch-icon-180.png" rel="apple-touch-icon"/>
-<script src="ink.js?v=ink2" defer></script>
+<script src="ink.js?v=editorial1" defer></script>
 <script src="maintenance.js" defer></script>
 </head>
 <body>
@@ -224,7 +224,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="auth.js"></script>
-<script src="theme.js?v=ink2"></script>
+<script src="theme.js?v=editorial1"></script>
 <script src="mobile.js?v=ink2"></script>
 <script src="transition.js?v=ink2"></script>
 <script src="settings.js?v=ink2"></script>
@@ -610,7 +610,8 @@
     if(n.endsWith(".pdf"))return "picture_as_pdf";
     if(n.endsWith(".docx"))return "description";
     if(n.endsWith(".csv"))return "table_chart";
-    return "draft";
+    if(n.endsWith(".md"))return "markdown";
+    return "article";
   }
 
   function fmtWhen(ms){
@@ -671,6 +672,9 @@
       const left=document.createElement("div");
       left.className="doc-main";
       const ico=document.createElement("span"); ico.className="doc-ico";
+      const ext=d.name.split(".").pop().toLowerCase();
+      ico.dataset.format=["pdf","docx","csv","md","txt"].includes(ext)?ext:"file";
+      ico.title=ico.dataset.format.toUpperCase();
       ico.innerHTML='<span class="msym"></span>'; ico.firstChild.textContent=docIcon(d.name);
       const meta=document.createElement("span"); meta.style.minWidth="0";
       const nm=document.createElement("span"); nm.className="doc-name trunc";

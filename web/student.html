@@ -8,7 +8,7 @@
 <!-- Icons block rather than swap, so a slow font never shows its ligature names as text. -->
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&amp;display=block" rel="stylesheet"/>
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;0,6..72,500;0,6..72,600&amp;family=Schibsted+Grotesk:ital,wght@0,400;0,500;0,600;0,700;1,400&amp;display=swap" rel="stylesheet"/>
-<link href="transition.css?v=ink2" rel="stylesheet"/>
+<link href="transition.css?v=editorial1" rel="stylesheet"/>
 <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
 <script id="tailwind-config">
     // Token NAMES are Material-Design-shaped and are baked into class strings the
@@ -323,20 +323,20 @@
 
     @media (prefers-reduced-motion:reduce){ *{animation:none!important;transition:none!important} }
 </style>
-<link href="theme.css?v=ink3" rel="stylesheet"/>
+<link href="theme.css?v=editorial1" rel="stylesheet"/>
 <link href="settings.css?v=ink2" rel="stylesheet"/>
 <link href="mobile.css?v=ink2" rel="stylesheet"/>
 <link href="manifest.json" rel="manifest"/>
 <!-- The manifest carries one theme_color; these two let a browser follow the
      page's own light/dark tokens (--c-paper, and its html.dark value). A TWA
      reads the manifest, so its status bar stays the light one. -->
-<meta content="#F5F4EF" media="(prefers-color-scheme: light)" name="theme-color"/>
-<meta content="#16171A" media="(prefers-color-scheme: dark)" name="theme-color"/>
+<meta content="#F8F8F6" media="(prefers-color-scheme: light)" name="theme-color"/>
+<meta content="#111412" media="(prefers-color-scheme: dark)" name="theme-color"/>
 <link href="icons/favicon.ico" rel="icon" sizes="16x16 32x32 48x48"/>
 <link href="icons/icon-192.png" rel="icon" type="image/png" sizes="192x192"/>
 <link href="icons/apple-touch-icon-180.png" rel="apple-touch-icon"/>
-<link href="ink.css?v=ink10" rel="stylesheet"/>
-<script src="ink.js?v=ink2" defer></script>
+<link href="ink.css?v=editorial1" rel="stylesheet"/>
+<script src="ink.js?v=editorial1" defer></script>
 <script src="maintenance.js" defer></script>
 </head>
 <body>
@@ -473,7 +473,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="auth.js"></script>
-<script src="theme.js?v=ink2"></script>
+<script src="theme.js?v=editorial1"></script>
 <script src="mobile.js?v=ink2"></script>
 <script src="transition.js?v=ink2"></script>
 <script src="settings.js?v=ink2"></script>
@@ -581,6 +581,9 @@
     els.input.value=c.draft||"";
     els.input.style.height="auto";
     els.input.style.height=Math.min(els.input.scrollHeight,160)+"px";
+    if(els.messagesInner.animate && !motionReduced()){
+      els.messagesInner.animate([{opacity:.25},{opacity:1}],{duration:190,easing:"ease-out"});
+    }
     if(Number.isFinite(c.scrollTop))els.messages.scrollTop=c.scrollTop;
     setSending(false);
   }
@@ -590,7 +593,7 @@
     if(!c)return false;
     if(id===activeChatId&&classId===ACTIVE_CLASS&&!navigationBusy)return true;
     // Already in memory (visited, prefetched, or brand new): swap in the same
-    // frame, with no spinner, no fade and no waiting.
+    // frame, without waiting for the network.
     if(c.loaded&&(c.filesLoaded||c.isNew)){
       chatTransition.cancel();
       navigationBusy=false;
@@ -703,7 +706,7 @@
     list.appendChild(chatInd);   // renderSidebar wipes the list; re-attach the same element so it can animate
     if(!row){chatInd.classList.remove("ready");chatInd.dataset.ready="";return;}
     const y=row.offsetTop,h=row.offsetHeight;
-    if(!chatInd.dataset.ready||reduceMotion){
+    if(!chatInd.dataset.ready||motionReduced()){
       chatInd.classList.add("jump");
       chatInd.style.transform="translateY("+y+"px)";chatInd.style.height=h+"px";
       void chatInd.offsetWidth;chatInd.classList.add("ready");chatInd.dataset.ready="1";
@@ -748,22 +751,26 @@
       h.className="empty-title";
       // textContent, not innerHTML: the class name is teacher-supplied.
       const l1=document.createElement("span");l1.textContent="What are you";
-      const l2=document.createElement("em");l2.className="ink-underline";l2.textContent="curious about?";
+      const l2=document.createElement("em");l2.textContent="curious about?";
       h.append(l1,document.createElement("br"),l2);
       const sub=document.createElement("p");sub.className="empty-sub";
       sub.textContent="Ask a question, work through an idea, or pick up where you left off"+(className()?" in "+className():"")+".";
       const art=document.createElement("div");art.className="empty-art";art.setAttribute("aria-hidden","true");
-      art.innerHTML='<svg viewBox="0 0 120 100" width="120" height="100" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"><path d="M12 38 60 18l48 20-48 20z"/><path d="M12 54l48 20 48-20"/><path d="M12 70l48 20 48-20"/><path d="M40 8l-6-6M62 6V0M84 8l6-6" stroke-linecap="round"/></svg>';
+      art.innerHTML='<svg viewBox="0 0 136 136" width="136" height="136" fill="none" aria-hidden="true">'
+        +'<circle cx="68" cy="68" r="51" fill="var(--accent-soft)"/>'
+        +'<g class="orbit"><circle cx="68" cy="68" r="61" stroke="currentColor" stroke-opacity=".26" stroke-dasharray="1 5" stroke-width="2"/>'
+        +'<path d="M68 1q1 6 7 7-6 1-7 7-1-6-7-7 6-1 7-7" fill="var(--gold)"/><circle cx="68" cy="129" r="3" fill="currentColor"/></g>'
+        +'<g class="hourglass" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M47 39h42M47 97h42M53 39v8c0 11 15 14 15 21s-15 10-15 21v8M83 39v8c0 11-15 14-15 21s15 10 15 21v8"/>'
+        +'<path fill="var(--gold)" stroke="none" d="M58 49h20c-1 5-7 8-10 12-3-4-9-7-10-12M57 92q11-20 22 0Z"/><path stroke="var(--gold)" stroke-dasharray="1 5" d="M68 73v8"/></g></svg>';
       const head=document.createElement("div");head.className="empty-head";
       const ht=document.createElement("div");ht.append(h,sub);head.append(ht,art);
       const label=document.createElement("p");label.className="empty-label";label.textContent="A place to start";
       const list=document.createElement("div");list.className="starters";
-      STARTERS.forEach((t,i)=>{
+      STARTERS.forEach(t=>{
         const b=document.createElement("button");
         b.className="starter";
         b.type="button";
-        b.innerHTML='<span class="starter-top"><span class="material-symbols-outlined">'+t.icon+'</span><span class="starter-n"></span></span><span class="starter-text"><strong></strong><span class="starter-sub"></span></span>';
-        b.querySelector(".starter-n").textContent="0"+(i+1);
+        b.innerHTML='<span class="starter-top"><span class="material-symbols-outlined">'+t.icon+'</span></span><span class="starter-text"><strong></strong><span class="starter-sub"></span></span>';
         b.querySelector("strong").textContent=t.title;
         b.querySelector(".starter-sub").textContent=t.hint;
         b.onclick=()=>{els.input.value=t.ask;send();};
@@ -963,7 +970,7 @@
           chip.textContent=(l.label||"relates to")+" → "+nodes[l.to].label;
           chip.onclick=()=>{
             const target=groups[l.to];if(!target)return;
-            target.scrollIntoView({behavior:reduceMotion?"auto":"smooth",block:"nearest"});
+            target.scrollIntoView({behavior:motionReduced()?"auto":"smooth",block:"nearest"});
             target.classList.remove("pulse");void target.offsetWidth;target.classList.add("pulse");
           };
           row.appendChild(chip);
@@ -1029,7 +1036,7 @@
 
   // Counts a number up to its target so a result lands instead of just appearing.
   function countUp(el,target,total){
-    if(reduceMotion){el.textContent=target+" / "+total;return;}
+    if(motionReduced()){el.textContent=target+" / "+total;return;}
     let start=null;
     const tick=ts=>{
       if(start===null)start=ts;
@@ -1283,7 +1290,7 @@
     pill.addEventListener("click",()=>box.scrollTo({top:box.scrollHeight,behavior:"smooth"}));
   })();
 
-  const reduceMotion=matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function motionReduced(){return document.documentElement.dataset.motion==="reduce"||matchMedia("(prefers-reduced-motion: reduce)").matches;}
   // Keep this list in sync with app.py's /audio allowlist.
   const sounds={
     using:"audio/toolkit_using.mp3",done:"audio/toolkit_done.mp3",failed:"audio/toolkit_fail.mp3",
@@ -1313,6 +1320,7 @@
     const el=document.createElement("div");el.className="reply-status";el.dataset.phase=phase;el.dataset.live="0";
     el.setAttribute("role","status");el.setAttribute("aria-label",PHASE_ARIA[phase]);
     el.innerHTML='<span class="rs-glyph" aria-hidden="true">'
+      +document.querySelector(".brand-mark").outerHTML
       +'<span class="rs-dots"><i></i><i></i><i></i></span>'
       +'<span class="rs-voice"><i class="ring"></i><i class="ring r2"></i><i class="core"></i></span>'
       +'<svg class="rs-build" viewBox="0 0 24 24"><rect class="b-card" pathLength="1" x="4.5" y="3.5" width="15" height="17" rx="3.2"/>'
@@ -1357,7 +1365,7 @@
     }
     function retire(){
       if(!pending.isConnected)return;
-      if(reduceMotion){pending.remove();return;}
+      if(motionReduced()){pending.remove();return;}
       pending.classList.add("leaving");setTimeout(()=>pending.remove(),320);
     }
     const tail=document.createElement("div");tail.className="stream-tail";
@@ -1409,7 +1417,7 @@
       const backlog=source.length-typed.length;
       if(backlog>0){
         let count;
-        if(reduceMotion)count=backlog;
+        if(motionReduced())count=backlog;
         else{
           carry+=typingCps(backlog)*TYPE_TICK_MS/1000;
           count=Math.min(Math.floor(carry),backlog);carry-=count;
@@ -1423,8 +1431,8 @@
         }
       }
       if(source.length>typed.length){
-        let delay=reduceMotion?0:TYPE_TICK_MS;
-        if(!reduceMotion&&source.length-typed.length<40){
+        let delay=motionReduced()?0:TYPE_TICK_MS;
+        if(!motionReduced()&&source.length-typed.length<40){
           const last=typed.charAt(typed.length-1);
           if(/[.!?]/.test(last)&&Math.random()<.5)delay+=45;
           else if(/[,;:]/.test(last)&&Math.random()<.35)delay+=20;
@@ -1519,7 +1527,7 @@
   // to the other while the card fades out and the activity rises in.
   function morphToolIn(slot,card,toolEl){
     return new Promise(resolve=>{
-      if(reduceMotion||!slot.isConnected){slot.replaceWith(toolEl);resolve();return;}
+      if(motionReduced()||!slot.isConnected){slot.replaceWith(toolEl);resolve();return;}
       const from=slot.offsetHeight;
       slot.style.height=from+"px";
       slot.appendChild(toolEl);

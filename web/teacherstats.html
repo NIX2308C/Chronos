@@ -10,21 +10,21 @@
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;0,6..72,500&family=Schibsted+Grotesk:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet"/>
 <!-- Icons block rather than swap, so a slow font never shows its ligature names as text. -->
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block" rel="stylesheet"/>
-<link href="transition.css?v=ink2" rel="stylesheet"/>
-<link href="theme.css?v=ink2" rel="stylesheet"/>
+<link href="transition.css?v=editorial1" rel="stylesheet"/>
+<link href="theme.css?v=editorial1" rel="stylesheet"/>
 <link href="settings.css?v=ink2" rel="stylesheet"/>
 <link href="mobile.css?v=ink2" rel="stylesheet"/>
-<link href="ink.css?v=ink8" rel="stylesheet"/>
+<link href="ink.css?v=editorial1" rel="stylesheet"/>
 <link href="manifest.json" rel="manifest"/>
 <!-- The manifest carries one theme_color; these two let a browser follow the
      page's own light/dark tokens. A TWA reads the manifest, so its status bar
      stays the light one. -->
-<meta content="#F5F4EF" media="(prefers-color-scheme: light)" name="theme-color"/>
-<meta content="#16171A" media="(prefers-color-scheme: dark)" name="theme-color"/>
+<meta content="#F8F8F6" media="(prefers-color-scheme: light)" name="theme-color"/>
+<meta content="#111412" media="(prefers-color-scheme: dark)" name="theme-color"/>
 <link href="icons/favicon.ico" rel="icon" sizes="16x16 32x32 48x48"/>
 <link href="icons/icon-192.png" rel="icon" type="image/png" sizes="192x192"/>
 <link href="icons/apple-touch-icon-180.png" rel="apple-touch-icon"/>
-<script src="ink.js?v=ink2" defer></script>
+<script src="ink.js?v=editorial1" defer></script>
 <script src="maintenance.js" defer></script>
 </head>
 <body>
@@ -80,8 +80,7 @@
     <header class="topbar">
       <button data-drawer-toggle="md" type="button" aria-label="Open menu" title="Menu"><span class="msym">menu</span></button>
       <div class="topbar-main">
-        <span class="eyebrow">Course analytics</span>
-        <h1 id="className" class="topbar-title trunc">&nbsp;</h1>
+            <h1 id="className" class="topbar-title trunc">&nbsp;</h1>
         <p id="classMeta" class="topbar-meta"></p>
       </div>
       <div class="topbar-actions wrap-mobile">
@@ -98,17 +97,14 @@
     <div id="statsLoading" class="stats-msg hidden"></div>
     <div id="statsContent" class="page-inner hidden" data-transition-content>
 
-      <div class="page-hero">
-        <div>
-          <h2>See where learning happens.</h2>
-          <p>Understand your class. Give the next lesson a little more focus.</p>
-        </div>
+      <div class="overview">
+        <h2 id="overviewName">Course overview</h2>
         <span id="rangeChip" class="chip desktop-only">This term</span>
       </div>
 
       <div class="stats">
         <div class="stat">
-          <div class="stat-lbl">Questions asked</div>
+          <div class="stat-lbl">Conversations</div>
           <div class="stat-n" id="kQuestions">0</div>
           <div class="stat-sub" id="kQuestionsSub">&nbsp;</div>
         </div>
@@ -118,23 +114,37 @@
           <div class="stat-sub" id="kActiveSub">&nbsp;</div>
         </div>
         <div class="stat">
-          <div class="stat-lbl">Answered from material</div>
+          <div class="stat-lbl">Material coverage</div>
           <div class="stat-n" id="kGrounded">—</div>
-          <div class="stat-sub">conversations that stayed in the material</div>
+          <div class="stat-sub">with no material gap flagged</div>
         </div>
         <div class="stat">
-          <div class="stat-lbl">Gaps to close</div>
+          <div class="stat-lbl">Material gaps</div>
           <div class="stat-n accent" id="kGaps">0</div>
-          <div class="stat-sub">questions your material couldn't answer</div>
+          <div class="stat-sub">material gaps flagged</div>
         </div>
       </div>
 
       <div class="stack">
+        <section class="card trends">
+          <div class="card-hd"><h2 class="card-title">Course activity</h2>
+            <select class="metric" id="metric" aria-label="Chart metric">
+              <option value="chats">Conversations</option><option value="students">Active students</option>
+              <option value="coverage">Material coverage</option><option value="gaps">Material gaps</option>
+            </select>
+          </div>
+          <div class="card-body">
+            <div id="trendInfo" aria-live="polite"></div>
+            <div id="plot"></div>
+            <div id="axis"></div>
+            <p class="card-note" id="chartNote">Conversations are grouped by last activity. Select a bar for details.</p>
+          </div>
+        </section>
         <section class="card">
           <div class="card-hd"><h2 class="card-title">Material gaps</h2></div>
           <div class="card-body">
             <div id="gapsList" class="rows"></div>
-            <p id="gapsEmpty" class="row-empty hidden">No gaps in this window. Your material covered every question.</p>
+            <p id="gapsEmpty" class="row-empty hidden">No material gaps were flagged in this period.</p>
           </div>
         </section>
 
@@ -196,13 +206,13 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="auth.js"></script>
-<script src="theme.js?v=ink2"></script>
+<script src="theme.js?v=editorial1"></script>
 <script src="mobile.js?v=ink2"></script>
 <script src="transition.js?v=ink2"></script>
 <script src="settings.js?v=ink2"></script>
 <script>
   const $=id=>document.getElementById(id);
-  const reduceMotion=matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const motionPreference=matchMedia("(prefers-reduced-motion: reduce)");
   let CLASSES=[],ACTIVE_CLASS=null,DAYS=0,LAST=null;
   const statsTransition=ChronosNav.createViewTransition($("statsView"));
   const CLASS_KEY="chronos_teacher_class";
@@ -238,14 +248,16 @@
 
   function animateCount(el,target){
     target=Number(target)||0;
-    if(reduceMotion){el.textContent=target;return;}
-    const dur=600,t0=performance.now();
+    cancelAnimationFrame(el.countFrame);
+    el.toggleAttribute("data-wide",target>999);
+    if(motionPreference.matches||document.documentElement.dataset.motion==="reduce"){el.textContent=target;return;}
+    const dur=280,t0=performance.now();
     function step(now){
       const p=Math.min((now-t0)/dur,1);
       el.textContent=Math.round((1-Math.pow(1-p,3))*target);
-      if(p<1)requestAnimationFrame(step);
+      if(p<1)el.countFrame=requestAnimationFrame(step);
     }
-    requestAnimationFrame(step);
+    el.countFrame=requestAnimationFrame(step);
   }
 
   // ---------- classes ----------
@@ -269,13 +281,14 @@
 
   function paintHeader(){
     const c=activeClassObj();
-    $("className").textContent=c?c.name:"No course yet";
+    $("className").textContent=c?"Course analytics":"No course yet";
     const words=RANGE_WORDS[DAYS];
     const label=words.charAt(0).toUpperCase()+words.slice(1);
     const students=LAST?plural(LAST.students_total||0,"student"):"";
-    $("classMeta").textContent=c?((students?students+" · ":"")+label)
+    $("classMeta").textContent=c?students
                                :"Create a course on the Course material page first.";
     $("rangeChip").textContent=label;
+    $("overviewName").textContent=c?c.name:"Course overview";
   }
 
   async function loadClasses(){
@@ -289,6 +302,67 @@
   }
 
   // ---------- analytics ----------
+  function renderTrends(d){
+    const bins=d.activity||[],keys=["chats","students","coverage","gaps"];
+    const percent=d.total_questions?Math.round(d.grounded_conversations*100/d.total_questions):null;
+    const metric=$("metric"),plot=$("plot"),info=$("trendInfo"),axis=$("axis");
+    const date=t=>new Date(t*1000).toLocaleDateString(undefined,{month:"short",day:"numeric"});
+    const fmt=(key,v)=>v==null?"No conversations":v+(key==="coverage"?"%":"");
+    const period=b=>date(b.start)===date(b.end)?date(b.start):date(b.start)+" – "+date(b.end);
+    const exact=t=>new Date(t*1000).toLocaleString(undefined,{dateStyle:"medium",timeStyle:"short"});
+    document.querySelectorAll(".stats .stat").forEach((card,i)=>{
+      card.querySelectorAll(".spark,.meter").forEach(el=>el.remove());
+      if(!bins.length)return;
+      const key=keys[i],max=i===2?100:Math.max(1,...bins.map(b=>b[key]));
+      const spark=document.createElement("div");spark.className="spark";spark.setAttribute("aria-hidden","true");
+      bins.forEach(bin=>{
+        const bar=document.createElement("i");
+        bar.style.height=(bin[key]||0)/max*100+"%";
+        spark.appendChild(bar);
+      });
+      card.appendChild(spark);
+      if(i===2&&percent!=null){
+        const meter=document.createElement("progress");meter.max=100;meter.value=percent;
+        meter.className="meter";meter.setAttribute("aria-label","Material coverage");card.appendChild(meter);
+      }
+    });
+    function paint(){
+      const key=metric.value, max=key==="coverage"?100:Math.max(1,...bins.map(b=>b[key]));
+      plot.replaceChildren();axis.replaceChildren();
+      if(!bins.length){
+        info.textContent="No dated activity in this period.";
+        $("chartNote").hidden=true;metric.disabled=true;return;
+      }
+      metric.disabled=false;$("chartNote").hidden=false;
+      const show=(b,button)=>{
+        for(const other of plot.children)other.setAttribute("aria-pressed",String(other===button));
+        const singular={chats:"conversation",students:"active student",gaps:"material gap"};
+        info.textContent=period(b)+"  ·  "+(key==="coverage"?fmt(key,b[key]):plural(b[key],singular[key]));
+      };
+      bins.forEach((b,i)=>{
+        const btn=document.createElement("button"),bar=document.createElement("span");
+        btn.type="button";
+        btn.title=exact(b.start)+" – "+exact(b.end);
+        btn.setAttribute("aria-label",btn.title+", "+metric.selectedOptions[0].text+": "+fmt(key,b[key]));
+        const value=document.createElement("small");value.textContent=b[key]==null?"–":fmt(key,b[key]);
+        bar.style.height=((b[key]||0)/max*80)+"%";
+        bar.style.animationDelay=i*18+"ms";
+        btn.append(value,bar);plot.appendChild(btn);
+        btn.onfocus=btn.onclick=btn.onpointerenter=()=>show(b,btn);
+        btn.onkeydown=e=>{
+          if(e.key==="ArrowLeft"||e.key==="ArrowRight"){
+            e.preventDefault();plot.children[Math.max(0,Math.min(bins.length-1,i+(e.key==="ArrowLeft"?-1:1)))].focus();
+          }
+        };
+      });
+      for(const label of [date(bins[0].start),date(bins.at(-1).end)]){
+        const el=document.createElement("span");el.textContent=label;axis.appendChild(el);
+      }
+      show(bins.at(-1),plot.lastElementChild);
+    }
+    metric.onchange=paint;paint();
+  }
+
   function renderTopics(cats){
     const box=$("topics");
     $("topicsEmpty").classList.toggle("hidden",cats.length>0);
@@ -326,6 +400,7 @@
 
       const left=document.createElement("div"); left.style.minWidth="0";
       const q=document.createElement("div");
+      row.dataset.frequency=g.count>=5?"high":g.count>=2?"medium":"low";
       q.className="gap-q";
       q.textContent=g.question;
       const sub=document.createElement("div");
@@ -495,11 +570,11 @@
       animateCount($("kGaps"),d.unanswered_count);
       $("kQuestionsSub").textContent=DAYS?("conversations in the last "+plural(DAYS,"day")):"conversations logged so far";
       $("kActiveSub").textContent="of "+plural(d.students_total||0,"student")+" in the course";
-      // Percentage of conversations that never had to refuse. Blank rather than
-      // "100%" when nothing was asked — an empty window has no rate to report.
+      // A gap-free conversation means no material gap was recorded.
       $("kGrounded").textContent = d.total_questions
         ? Math.round(d.grounded_conversations/d.total_questions*100)+"%"
         : "—";
+      renderTrends(d);
       renderTopics(d.categories||[]);
       renderGaps(d.unanswered||[]);
       renderRepeats(d.repeats||[]);

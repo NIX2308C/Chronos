@@ -21,7 +21,11 @@
   }
 
   function apply() {
-    document.documentElement.classList.toggle("dark", resolved() === "dark");
+    var root=document.documentElement;
+    root.classList.add("theme-switch");
+    root.classList.toggle("dark", resolved() === "dark");
+    clearTimeout(apply.timer);
+    apply.timer=setTimeout(function(){root.classList.remove("theme-switch");},280);
     syncToggleIcons();
   }
 

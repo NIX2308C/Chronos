@@ -55,3 +55,13 @@
   .chronos-view-loading::before { animation: none; width: 100%; opacity: .5; }
   .chronos-view-reveal [data-transition-content] { animation: none; }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion="reduce"])::view-transition-new(root) {animation:page-arrive .22s ease-out both}
+  html:not([data-motion="reduce"])::view-transition-old(root) {animation:page-leave .18s ease-in both}
+  html.theme-switch:not([data-motion="reduce"]) :is(body,.side,.course-card,.topbar,.card,.stat,.composer,.starter,.nav-link,.kbtn,.bub-you,.fld,.ink-tabbar,.sendbtn){
+    transition:background-color .22s,color .22s,border-color .22s,box-shadow .22s;
+  }
+}
+@keyframes page-arrive{from{opacity:0;transform:translateY(6px)}}
+@keyframes page-leave{to{opacity:0;transform:translateY(-4px)}}

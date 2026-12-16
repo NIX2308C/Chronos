@@ -14,20 +14,19 @@
 <link href="theme.css?v=editorial1" rel="stylesheet"/>
 <link href="settings.css?v=ink2" rel="stylesheet"/>
 <link href="mobile.css?v=ink2" rel="stylesheet"/>
-<link href="ink.css?v=editorial1" rel="stylesheet"/>
+<link href="ink.css?v=quiet1" rel="stylesheet"/>
 <link href="manifest.json" rel="manifest"/>
 <!-- The manifest carries one theme_color; these two let a browser follow the
      page's own light/dark tokens. A TWA reads the manifest, so its status bar
      stays the light one. -->
 <meta content="#F8F8F6" media="(prefers-color-scheme: light)" name="theme-color"/>
 <meta content="#111412" media="(prefers-color-scheme: dark)" name="theme-color"/>
-<link href="icons/favicon.ico" rel="icon" sizes="16x16 32x32 48x48"/>
-<link href="icons/icon-192.png" rel="icon" type="image/png" sizes="192x192"/>
+<link href="/icons/favicon.ico?v=docent-mark1" rel="icon" sizes="16x16 32x32 48x48"/>
 <link href="icons/apple-touch-icon-180.png" rel="apple-touch-icon"/>
 <script src="ink.js?v=editorial1" defer></script>
 <script src="maintenance.js" defer></script>
 </head>
-<body>
+<body class="docent-app docent-material">
 <script src="transition.js?v=motion1"></script>
 
 
@@ -106,8 +105,8 @@
         <div id="dropzone" class="dropzone">
           <span class="dropzone-ico" aria-hidden="true"><span class="msym">cloud_upload</span></span>
           <span class="dropzone-text">
-            <strong>Drop files here to add them to this course</strong>
-            <span>PDF, Word, text, Markdown or CSV. Docent answers students from what you add.</span>
+            <strong>Drop course files here</strong>
+            <span>PDF, Word, text, Markdown or CSV</span>
           </span>
           <button id="browseBtn" class="kbtn kbtn-ghost" type="button">Browse files</button>
         </div>
@@ -138,7 +137,7 @@
           <div class="card-hd">
             <div>
               <h2 class="card-title">Try a question</h2>
-              <p class="card-sub">Ask what a student might, and see the answer they would get from this course.</p>
+              <p class="card-sub">Preview how Docent answers a student.</p>
             </div>
           </div>
           <div class="card-body">
@@ -158,15 +157,15 @@
           <div class="card-hd">
             <div>
               <h2 class="card-title">Base rules</h2>
-              <p class="card-sub">How the tutor behaves in this course. Changes save as you make them.</p>
+              <p class="card-sub">Changes save automatically.</p>
             </div>
             <span id="savedRules" class="saved-pill" role="status" aria-live="polite"></span>
           </div>
           <div class="card-body" data-settings>
-            <div class="setting-row"><span><strong>Only use my course material</strong><small>Facts come from your material. The tutor still chats and points students to what is covered.</small></span><label class="switch"><input id="setGrounded" type="checkbox" aria-label="Only use my course material"><span></span></label></div>
+            <div class="setting-row"><span><strong>Only use my course material</strong><small>Keep factual answers grounded in the files you add.</small></span><label class="switch"><input id="setGrounded" type="checkbox" aria-label="Only use my course material"><span></span></label></div>
             <div id="groundingWarning" class="notice hidden">Docent may now use general knowledge and will label it as outside the course material.</div>
             <div class="setting-row"><span><strong>Guide, don't complete work</strong><small>Hints and questions instead of finished answers to assignments.</small></span><label class="switch"><input id="setGuide" type="checkbox" aria-label="Guide, don't complete work"><span></span></label></div>
-            <div class="setting-row"><span><strong>Say when unsure</strong><small>The tutor admits uncertainty rather than guessing.</small></span><label class="switch"><input id="setUncertainty" type="checkbox" aria-label="Say when unsure"><span></span></label></div>
+            <div class="setting-row"><span><strong>Say when unsure</strong><small>Flag uncertainty instead of guessing.</small></span><label class="switch"><input id="setUncertainty" type="checkbox" aria-label="Say when unsure"><span></span></label></div>
             <div class="setting-row"><span><strong>Reveal final answers</strong><small>Allow the tutor to state the final answer when asked.</small></span><label class="switch"><input id="setAnswers" type="checkbox" aria-label="Reveal final answers"><span></span></label></div>
             <div class="setting-row"><span><strong>Allow worked examples</strong><small>Step-by-step examples on similar problems.</small></span><label class="switch"><input id="setExamples" type="checkbox" aria-label="Allow worked examples"><span></span></label></div>
             <div class="setting-row"><span><strong>Hint strength</strong><small>How much each hint gives away.</small></span><select id="setHints" class="fld" aria-label="Hint strength"><option value="light">Light</option><option value="progressive">Progressive</option><option value="strong">Strong</option></select></div>
@@ -177,7 +176,7 @@
           <div class="card-hd">
             <div>
               <h2 class="card-title">Your own rules</h2>
-              <p class="card-sub">Short instructions the tutor follows on every answer in this course.</p>
+              <p class="card-sub">Applies to every answer in this course.</p>
             </div>
             <span id="ruleCount" class="card-count"></span>
           </div>
@@ -641,15 +640,14 @@
     return Array.from(map.values()).sort((a,b)=>(b.ts||0)-(a.ts||0));
   }
 
-  // A course can have hundreds of documents, so the list shows a page at a time,
-  // and search and sorting only appear once there are enough to need them.
-  const DOC_PAGE=20,DOC_SEARCH_MIN=8;
+  // Keep large courses paginated; search and sorting appear once files exist.
+  const DOC_PAGE=20;
   let DOC_SHOWN=DOC_PAGE;
 
   function renderDocs(){
     const all=computeDocs();
     const q=$("docSearch").value.trim().toLowerCase();
-    $("docTools").classList.toggle("hidden",all.length<DOC_SEARCH_MIN&&!q);
+    $("docTools").classList.toggle("hidden",!all.length&&!q);
     const sort=$("docSort").value;
     let docs=q?all.filter(d=>{
       const m=MANIFEST[d.base]||{};

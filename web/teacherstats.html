@@ -14,20 +14,19 @@
 <link href="theme.css?v=editorial1" rel="stylesheet"/>
 <link href="settings.css?v=ink2" rel="stylesheet"/>
 <link href="mobile.css?v=ink2" rel="stylesheet"/>
-<link href="ink.css?v=editorial1" rel="stylesheet"/>
+<link href="ink.css?v=quiet1" rel="stylesheet"/>
 <link href="manifest.json" rel="manifest"/>
 <!-- The manifest carries one theme_color; these two let a browser follow the
      page's own light/dark tokens. A TWA reads the manifest, so its status bar
      stays the light one. -->
 <meta content="#F8F8F6" media="(prefers-color-scheme: light)" name="theme-color"/>
 <meta content="#111412" media="(prefers-color-scheme: dark)" name="theme-color"/>
-<link href="icons/favicon.ico" rel="icon" sizes="16x16 32x32 48x48"/>
-<link href="icons/icon-192.png" rel="icon" type="image/png" sizes="192x192"/>
+<link href="/icons/favicon.ico?v=docent-mark1" rel="icon" sizes="16x16 32x32 48x48"/>
 <link href="icons/apple-touch-icon-180.png" rel="apple-touch-icon"/>
 <script src="ink.js?v=editorial1" defer></script>
 <script src="maintenance.js" defer></script>
 </head>
-<body>
+<body class="docent-app docent-analytics">
 <script src="transition.js?v=motion1"></script>
 
 
@@ -99,11 +98,6 @@
     <div id="statsLoading" class="stats-msg hidden"></div>
     <div id="statsContent" class="page-inner hidden" data-transition-content>
 
-      <div class="overview">
-        <h2 id="overviewName">Course overview</h2>
-        <span id="rangeChip" class="chip desktop-only">This term</span>
-      </div>
-
       <div class="stats">
         <div class="stat">
           <div class="stat-lbl">Conversations</div>
@@ -118,12 +112,12 @@
         <div class="stat">
           <div class="stat-lbl">Material coverage</div>
           <div class="stat-n" id="kGrounded">—</div>
-          <div class="stat-sub">with no material gap flagged</div>
+          <div class="stat-sub">without a flagged gap</div>
         </div>
         <div class="stat">
           <div class="stat-lbl">Material gaps</div>
           <div class="stat-n accent" id="kGaps">0</div>
-          <div class="stat-sub">material gaps flagged</div>
+          <div class="stat-sub" id="kGapsSub">gap flags in this period</div>
         </div>
       </div>
 
@@ -139,7 +133,7 @@
             <div id="trendInfo" aria-live="polite"></div>
             <div id="plot"></div>
             <div id="axis"></div>
-            <p class="card-note" id="chartNote">Conversations are grouped by last activity. Select a bar for details.</p>
+            <p class="card-note" id="chartNote">Grouped by last activity.</p>
           </div>
         </section>
         <section class="card">
@@ -163,7 +157,7 @@
             <div class="card-body">
               <div id="repeats" class="rows"></div>
               <p id="repeatsEmpty" class="row-empty hidden">Nothing asked twice yet.</p>
-              <p class="card-note">Questions are never attributed to a student.</p>
+              <p class="card-note">Not linked to individual students.</p>
             </div>
           </section>
         </div>
@@ -283,13 +277,7 @@
   function paintHeader(){
     const c=activeClassObj();
     $("className").textContent=c?"Course analytics":"No course yet";
-    const words=RANGE_WORDS[DAYS];
-    const label=words.charAt(0).toUpperCase()+words.slice(1);
-    const students=LAST?plural(LAST.students_total||0,"student"):"";
-    $("classMeta").textContent=c?students
-                               :"Create a course on the Course material page first.";
-    $("rangeChip").textContent=label;
-    $("overviewName").textContent=c?c.name:"Course overview";
+    $("classMeta").textContent=c?c.name:"Create a course on the Course material page first.";
   }
 
   async function loadClasses(){
@@ -569,8 +557,9 @@
       animateCount($("kQuestions"),d.total_questions);
       animateCount($("kActive"),d.students_active);
       animateCount($("kGaps"),d.unanswered_count);
-      $("kQuestionsSub").textContent=DAYS?("conversations in the last "+plural(DAYS,"day")):"conversations logged so far";
-      $("kActiveSub").textContent="of "+plural(d.students_total||0,"student")+" in the course";
+      $("kQuestionsSub").textContent=DAYS?("Last "+plural(DAYS,"day")):"This term";
+      $("kActiveSub").textContent="of "+(d.students_total||0)+" enrolled";
+      $("kGapsSub").textContent=d.unanswered?.length?plural(d.unanswered.length,"question")+" listed below":"gap flags in this period";
       // A gap-free conversation means no material gap was recorded.
       $("kGrounded").textContent = d.total_questions
         ? Math.round(d.grounded_conversations/d.total_questions*100)+"%"

@@ -963,3 +963,189 @@ html.dark .dropzone-ico { color: var(--accent); }
 @media(prefers-reduced-motion:reduce){
   .app *,.app *::before,.app *::after {animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
 }
+
+/* A quieter app shell. Login and status are intentionally unchanged. */
+.docent-app .app { --side-w: 276px; }
+.docent-app .brand { height: 82px; padding: 0 27px; gap: 7px; }
+.docent-app .brand-mark { width: 26px; height: 26px; }
+.docent-app .brand-word { font-size: 30px; }
+.docent-app .course-card { background: var(--field); border-color: var(--rule); padding: 10px 12px 6px; margin-inline: 16px; }
+.docent-app .course-card .course-row { gap: 12px; }
+.docent-app .course-card .course-select { font-size: 14px; font-weight: 550; }
+.docent-app .course-card .eyebrow { font-size: 10px; letter-spacing: .09em; color: var(--faint); }
+.docent-app .course-add { background: var(--hi); border-radius: 7px; text-decoration: none; }
+.docent-app .side-nav { padding: 15px 16px 0; gap: 2px; }
+.docent-app .nav-link { font-size: 14px; min-height: 41px; gap: 11px; color: var(--sub); }
+.docent-app .nav-link.on { font-weight: 600; color: var(--accent-hover); }
+.docent-app .card, .docent-app .stat { box-shadow: none; }
+.docent-app .card-title { font-size: 17px; font-weight: 550; letter-spacing: -.025em; }
+.docent-app .card-hd { padding-bottom: 12px; }
+.docent-app .topbar-title { font: 500 28px/1.05 var(--serif); letter-spacing: -.035em; }
+.docent-app .topbar-main .eyebrow { font-size: 10px; letter-spacing: .1em; }
+.docent-app .kbtn { font-weight: 520; }
+.docent-app .app.compact .course-card { margin: 0; padding: 0; border: 0; }
+.docent-app .app.compact .brand { height: auto; padding: 22px 0 12px; }
+.docent-app .app.compact .side-nav { padding: 14px 0 0; gap: 6px; }
+.docent-app .app.compact .nav-link { font-size: 0; gap: 0; }
+
+/* New chat: space for one question, and shortcuts for allowed course tools. */
+.docent-student .side-cta { padding: 24px 16px 0; }
+.docent-student .side-cta .kbtn { min-height: 42px; gap: 10px; padding-left: 14px; font-size: 14px; }
+.docent-student .app.compact .side-cta { padding: 14px 0 0; }
+.docent-student .app.compact .side-cta .kbtn { padding: 0; gap: 0; font-size: 0; }
+.docent-student .side-label { padding: 28px 29px 8px; }
+.docent-student .side-label .eyebrow { font-size: 10px; letter-spacing: .1em; }
+.docent-student .chat-open { font-size: 13.5px; }
+.docent-student .chat-top { min-height: 76px; padding-inline: clamp(24px, 3.2vw, 48px); border: 0; }
+.docent-student .chat-top .crumb-now { font-weight: 500; }
+.docent-student .chat-col.is-empty { overflow-y: auto; }
+.docent-student .chat-col.is-empty .thread { flex: none; overflow: visible; margin-top: auto; padding: 20px 20px 24px; }
+.docent-student .chat-col.is-empty .composer-wrap { margin-bottom: auto; padding-bottom: max(95px, env(safe-area-inset-bottom)); }
+.docent-student .empty-state { text-align: center; padding: 0; }
+.docent-student .empty-art { display: block; width: 76px; height: 76px; margin: 0 auto 22px; }
+.docent-student .empty-art svg { display: block; width: 100%; height: 100%; }
+.docent-student .empty-title, .docent-student .empty-title em { font: 450 clamp(32px, 3.6vw, 48px)/1.06 var(--serif); letter-spacing: -.043em; margin: 0; }
+.docent-student .empty-title em { color: var(--accent); font-weight: 470; }
+.docent-student .is-empty .composer-inner { max-width: 676px; }
+.docent-student .is-empty .composer { border-radius: 18px; border-color: var(--edge); padding: 11px; box-shadow: 0 4px 12px rgb(var(--ink-shadow) / .035); }
+.docent-student .is-empty .composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgb(var(--k-accent) / .14); }
+.docent-student .is-empty .composer-tools { gap: 0; }
+.docent-student .is-empty .composer .sendbtn { border-radius: 50%; background: var(--accent); color: var(--on-accent); }
+.docent-student .composer-foot { justify-content: center; padding-top: 14px; }
+.empty-activities { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 8px; margin-top: 18px; }
+.activity-shortcut { display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding: 0 10px; border: 1px solid var(--rule); border-radius: 8px; background: transparent; color: var(--sub); font-size: 13px; cursor: pointer; }
+.activity-shortcut .material-symbols-outlined { color: var(--accent-hover); font-size: 18px; }
+.activity-shortcut:disabled { opacity: .5; cursor: default; }
+.activity-shortcut:not(:disabled):hover { background: var(--hi); color: var(--ink); }
+.activity-shortcut:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Symmetric at both turns. The full chamber always ends up on top, and the
+   last frame matches the first. No changes to the separate shared loader. */
+.welcome-glass { transform-origin: 68px 68px; }
+.welcome-sand-top { transform-origin: 68px 67px; transform: scale(.7); }
+.welcome-sand-bottom { transform-origin: 68px 89px; transform: scale(.57); }
+.welcome-sand-stream { opacity: 0; }
+@keyframes welcome-glass-turn {
+  0%, 37.5% { transform: rotate(0deg); }
+  48%, 87.5% { transform: rotate(180deg); }
+  98%, 100% { transform: rotate(360deg); }
+}
+@keyframes welcome-sand-top {
+  0%, 3% { transform: scale(1); transform-origin: 68px 67px; }
+  37.5% { transform: scale(0); transform-origin: 68px 67px; }
+  53% { transform: scale(0); transform-origin: 68px 47px; }
+  87.5%, 100% { transform: scale(1); transform-origin: 68px 47px; }
+}
+@keyframes welcome-sand-bottom {
+  0%, 3% { transform: scale(0); transform-origin: 68px 89px; }
+  37.5% { transform: scale(1); transform-origin: 68px 89px; }
+  53% { transform: scale(1); transform-origin: 68px 69px; }
+  87.5%, 100% { transform: scale(0); transform-origin: 68px 69px; }
+}
+@keyframes welcome-sand-fall { to { stroke-dashoffset: -6; } }
+@keyframes welcome-sand-flow {
+  0%, 3%, 37.5%, 53%, 87.5%, 100% { opacity: 0; }
+  7%, 32%, 57%, 82% { opacity: .85; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion="reduce"]) .welcome-glass { animation: welcome-glass-turn 10s cubic-bezier(.54, 0, .35, 1) infinite; }
+  html:not([data-motion="reduce"]) .welcome-sand-top { animation: welcome-sand-top 10s linear infinite; }
+  html:not([data-motion="reduce"]) .welcome-sand-bottom { animation: welcome-sand-bottom 10s linear infinite; }
+  html:not([data-motion="reduce"]) .welcome-sand-stream { animation: welcome-sand-flow 10s linear infinite, welcome-sand-fall .31s linear infinite; }
+  html:not([data-motion="reduce"]) .activity-shortcut:not(:disabled):is(:hover, :focus-visible) .material-symbols-outlined { animation: icon-nod .4s var(--ease); }
+}
+
+/* Analytics keeps the full report. Only the summary's frame is removed. */
+.docent-analytics #className { font-size: 30px; }
+.docent-analytics #classMeta { font-size: 13px; margin: 0; color: var(--sub); }
+.docent-analytics #ranges { font-variant-numeric: tabular-nums; }
+#statsView .stats { margin: 0 0 25px; gap: 0; }
+#statsView .stat { padding: 0 22px; min-height: 90px; background: none; border: 0; border-left: 1px solid var(--rule); border-radius: 0; }
+#statsView .stat:first-child { border-left: 0; padding-left: 2px; }
+#statsView .stat-lbl { font-size: 14px; color: var(--sub); }
+#statsView .stat-n { font-size: 35px; color: var(--ink); letter-spacing: -.05em; line-height: 1.12; }
+#statsView .stat-sub { font-size: 12px; margin-top: 7px; color: var(--faint); }
+#statsView .spark { top: 34px; right: 22px; width: min(34%, 78px); height: 27px; gap: 3px; }
+#statsView .spark i { border-radius: 2px 2px 0 0; }
+#statsView .meter { width: calc(100% - 10px); margin: 5px 0 0; block-size: 3px; }
+#statsView .metric {
+  appearance: none; padding: 8px 28px 8px 11px; cursor: pointer;
+  background: linear-gradient(45deg, transparent 50%, var(--sub) 50%) calc(100% - 14px) center / 5px 5px no-repeat,
+    linear-gradient(135deg, var(--sub) 50%, transparent 50%) calc(100% - 9px) center / 5px 5px no-repeat, var(--field);
+}
+#plot:not(:empty) { margin: 13px 0 8px; height: 153px; background: repeating-linear-gradient(to top, transparent 0 calc(25% - 1px), color-mix(in srgb, var(--rule) 70%, transparent) calc(25% - 1px) 25%); }
+#plot button span { width: min(54%, 56px); border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--accent) 48%, var(--field)); }
+#plot button small { font-size: 12px; }
+#plot button[aria-pressed="true"] span { background: var(--accent); }
+#axis { align-items: center; color: var(--faint); pointer-events: none; }
+#chartNote { text-align: center; font-size: 12px; margin: -16px 0 0; }
+#statsContent .gap-row { padding-block: 10px; }
+#statsContent .gap-q { font-size: 14px; }
+#statsContent .card-body > .rows > :first-child { border-top: 0; }
+#statsContent .card-hd { padding-bottom: 5px; }
+#statsContent .trends .card-hd { padding-bottom: 0; }
+#statsContent .card-body { padding-bottom: 12px; }
+#statsContent .trends .card-body { padding-bottom: 20px; }
+#statsContent .stack, #statsContent .grid-2 { gap: 18px; }
+
+/* Course material, tutor rules and toolkit settings retain their controls. */
+.docent-material .dropzone { padding: 19px 20px; }
+.docent-material .teacher-tabs { margin-bottom: 20px; }
+.docent-material .stack { gap: 20px; }
+.docent-material .card-sub { font-size: 13px; }
+@media (min-width: 901px) {
+  .docent-app .topbar:not(.chat-top) { min-height: 88px; }
+  .docent-app .page-inner { padding-top: 28px; }
+  .docent-app .side-tools .ibtn { width: 34px; height: 34px; }
+  .docent-material .teacher-tabs { padding: 0; gap: 6px; border: 0; background: none; }
+  .docent-material .teacher-tabs button { padding-inline: 16px; font-size: 14px; min-height: 36px; }
+  .docent-material .teacher-tabs button[aria-selected="true"] { color: var(--accent-hover); font-weight: 600; }
+  .docent-material .doc-row { padding-block: 13px; }
+  .docent-material .card:has(#docTools) { display: grid; grid-template-columns: auto minmax(280px, 1fr); align-items: center; }
+  .docent-material #docTools { padding: 15px 20px 15px 5px; margin: 0; justify-self: end; display: flex; align-items: center; gap: 8px; width: min(100%, 390px); }
+  .docent-material #docTools input { flex: 1; min-width: 0; }
+  .docent-material #docTools select { width: 105px; }
+  .docent-material .card:has(#docTools) .card-hd { justify-content: flex-start; gap: 9px; padding: 15px 0 15px 20px; }
+  .docent-material .card:has(#docTools) .card-body { grid-column: 1 / -1; }
+  .docent-material #docTools .fld { min-height: 36px; height: 36px; font-size: 13px; }
+}
+@media (max-width: 1130px) {
+  #statsView .stat { padding-inline: 12px; }
+  #statsView .spark { width: 25%; right: 12px; gap: 2px; }
+  #statsView .stat-lbl { font-size: 13px; }
+  #statsView .stat-n { font-size: 29px; }
+}
+@media (max-width: 900px) {
+  .docent-app .app { --side-w: 264px; }
+  .docent-app .topbar { min-height: calc(66px + env(safe-area-inset-top)); padding: calc(9px + env(safe-area-inset-top)) 16px 9px; }
+  .docent-app .topbar-title, .docent-analytics #className { font-size: 23px; }
+  .docent-student .empty-title, .docent-student .empty-title em { font-size: 35px; }
+  .docent-student .empty-art { width: 64px; height: 64px; margin-bottom: 20px; }
+  .docent-student .chat-col.is-empty .composer-wrap { padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
+  .docent-student .is-empty .composer { padding: 6px; border-radius: 15px; }
+  .activity-shortcut { min-height: 44px; }
+  .empty-activities { margin-top: 14px; }
+  #statsView .stats { row-gap: 19px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 20px; }
+  #statsView .stat:nth-child(odd) { padding-left: 0; border: 0; }
+  #statsView .stat { min-height: 76px; }
+  #statsView .stat-n { margin-top: 5px; font-size: 27px; }
+  #statsView .stat-sub { margin-top: 5px; font-size: 11px; }
+  #statsView .spark { width: 30%; height: 21px; top: 27px; }
+  #chartNote { margin-top: 10px; }
+  #statsContent .stack, #statsContent .grid-2 { gap: 14px; }
+  .docent-analytics #classMeta { font-size: 12px; }
+  .docent-material .dropzone { padding: 15px; }
+}
+@media (max-height: 540px) {
+  .docent-student .chat-col.is-empty .composer-wrap { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+  .docent-student .chat-col.is-empty .thread { padding-top: 12px; padding-bottom: 14px; }
+  .docent-student .empty-art { width: 52px; height: 52px; margin-bottom: 12px; }
+  .empty-activities { margin-top: 9px; }
+}
+@media (max-width: 460px) {
+  #statsView .stat { padding-right: 7px; }
+  #statsView .spark { right: 9px; gap: 2px; }
+  #statsView .stat-lbl { font-size: 12px; }
+  .docent-student .empty-title { max-width: 275px; margin-inline: auto; }
+  #statsView .metric { max-width: 52%; font-size: 12px; }
+}

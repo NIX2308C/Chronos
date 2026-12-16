@@ -264,14 +264,13 @@
      reads the manifest, so its status bar stays the light one. -->
 <meta content="#F8F8F6" media="(prefers-color-scheme: light)" name="theme-color"/>
 <meta content="#111412" media="(prefers-color-scheme: dark)" name="theme-color"/>
-<link href="icons/favicon.ico" rel="icon" sizes="16x16 32x32 48x48"/>
-<link href="icons/icon-192.png" rel="icon" type="image/png" sizes="192x192"/>
+<link href="/icons/favicon.ico?v=docent-mark1" rel="icon" sizes="16x16 32x32 48x48"/>
 <link href="icons/apple-touch-icon-180.png" rel="apple-touch-icon"/>
-<link href="ink.css?v=editorial1" rel="stylesheet"/>
+<link href="ink.css?v=quiet1" rel="stylesheet"/>
 <script src="ink.js?v=editorial1" defer></script>
 <script src="maintenance.js" defer></script>
 </head>
-<body>
+<body class="docent-app docent-student">
 <script src="transition.js?v=motion1"></script>
 <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
 <script id="tailwind-config">
@@ -459,12 +458,13 @@
 </div>
 <div class="composer-menu" id="toolMenu" role="menu" hidden></div>
 </div>
-<textarea aria-label="Message" class="composer-input" id="input" placeholder="What would you like to understand?" rows="1"></textarea>
+<textarea aria-label="Message" class="composer-input" id="input" placeholder="Ask a question…" rows="1"></textarea>
 <button class="sendbtn" id="sendBtn" type="button" title="Send" aria-label="Send message">
 <span class="material-symbols-outlined">arrow_upward</span>
 </button>
 </div>
-<div class="composer-foot"><span><span class="material-symbols-outlined">verified_user</span>Grounded in your course material.</span><span class="hint-keys">Enter to send <kbd>&crarr;</kbd></span></div>
+<div class="composer-foot"><span><span class="material-symbols-outlined" aria-hidden="true">verified_user</span>Based on course material</span></div>
+<div id="emptyActivities" class="empty-activities" role="group" aria-label="Learning activities" hidden></div>
 </div>
 </div>
 </section>
@@ -717,13 +717,6 @@
     }
   }
 
-  // Class-agnostic openers — the server has no notion of suggested questions, so
-  // these work against any class's material rather than inventing topics.
-  const STARTERS=[
-    {icon:"menu_book",title:"See the big picture",hint:"Explore what your course covers.",ask:"What does this course cover so far?"},
-    {icon:"lightbulb",title:"Untangle an idea",hint:"Break down the latest material.",ask:"Explain the main idea from the latest material."},
-    {icon:"route",title:"Find your next step",hint:"Decide what to revise first.",ask:"What should I revise first?"}];
-
   function className(){const c=CLASSES.find(x=>x.id===ACTIVE_CLASS);return c?c.name:"";}
 
   // Both headers carry the same data-* hooks: the desktop one at md and up, the
@@ -742,43 +735,25 @@
     els.messagesInner.innerHTML="";
     paintHeader();
     const empty=!c||c.messages.length===0;
-    // The empty conversation is laid out differently (centred, composer under
-    // the starters on wide screens); see .chat-col.is-empty in ink.css.
-    document.querySelector("[data-chat-col]").classList.toggle("is-empty",empty);
+    const col=document.querySelector("[data-chat-col]");
+    col.classList.toggle("is-empty",empty);
+    renderEmptyActivities();
     if(empty){
-      const e=document.createElement("div");
-      e.className="empty-state";
-      const h=document.createElement("h2");
-      h.className="empty-title";
-      // textContent, not innerHTML: the class name is teacher-supplied.
-      const l1=document.createElement("span");l1.textContent="What are you";
-      const l2=document.createElement("em");l2.textContent="curious about?";
-      h.append(l1,document.createElement("br"),l2);
-      const sub=document.createElement("p");sub.className="empty-sub";
-      sub.textContent="Ask a question, work through an idea, or pick up where you left off"+(className()?" in "+className():"")+".";
-      const art=document.createElement("div");art.className="empty-art";art.setAttribute("aria-hidden","true");
-      art.innerHTML='<svg viewBox="0 0 136 136" width="136" height="136" fill="none" aria-hidden="true">'
+      const panel=document.createElement("div");panel.className="empty-state";
+      // Static, decorative artwork. The orbit keeps its original animation;
+      // the sand and glass now complete two half turns before looping.
+      panel.innerHTML='<div class="empty-art" aria-hidden="true">'
+        +'<svg viewBox="0 0 136 136" width="76" height="76" fill="none" aria-hidden="true">'
         +'<circle cx="68" cy="68" r="51" fill="var(--accent-soft)"/>'
         +'<g class="orbit"><circle cx="68" cy="68" r="61" stroke="currentColor" stroke-opacity=".26" stroke-dasharray="1 5" stroke-width="2"/>'
         +'<path d="M68 1q1 6 7 7-6 1-7 7-1-6-7-7 6-1 7-7" fill="var(--gold)"/><circle cx="68" cy="129" r="3" fill="currentColor"/></g>'
-        +'<g class="hourglass" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M47 39h42M47 97h42M53 39v8c0 11 15 14 15 21s-15 10-15 21v8M83 39v8c0 11-15 14-15 21s15 10 15 21v8"/>'
-        +'<path fill="var(--gold)" stroke="none" d="M58 49h20c-1 5-7 8-10 12-3-4-9-7-10-12M57 92q11-20 22 0Z"/><path stroke="var(--gold)" stroke-dasharray="1 5" d="M68 73v8"/></g></svg>';
-      const head=document.createElement("div");head.className="empty-head";
-      const ht=document.createElement("div");ht.append(h,sub);head.append(ht,art);
-      const label=document.createElement("p");label.className="empty-label";label.textContent="A place to start";
-      const list=document.createElement("div");list.className="starters";
-      STARTERS.forEach(t=>{
-        const b=document.createElement("button");
-        b.className="starter";
-        b.type="button";
-        b.innerHTML='<span class="starter-top"><span class="material-symbols-outlined">'+t.icon+'</span></span><span class="starter-text"><strong></strong><span class="starter-sub"></span></span>';
-        b.querySelector("strong").textContent=t.title;
-        b.querySelector(".starter-sub").textContent=t.hint;
-        b.onclick=()=>{els.input.value=t.ask;send();};
-        list.appendChild(b);
-      });
-      e.append(head,label,list);
-      els.messagesInner.appendChild(e);
+        +'<g class="welcome-glass">'
+        +'<path class="welcome-sand-top" fill="var(--gold)" d="M57 47h22c0 7-11 16-11 20 0-4-11-13-11-20Z"/>'
+        +'<path class="welcome-sand-bottom" fill="var(--gold)" d="M57 89h22c0-7-11-16-11-20 0 4-11 13-11 20Z"/>'
+        +'<path stroke="currentColor" stroke-width="3" stroke-linecap="round" d="M47 39h42m-42 58h42M53 39v8c0 11 15 14 15 21s-15 10-15 21v8m30-58v8c0 11-15 14-15 21s15 10 15 21v8"/>'
+        +'</g><path class="welcome-sand-stream" stroke="var(--gold)" stroke-width="2" stroke-linecap="round" stroke-dasharray="1 5" d="M68 71v16"/></svg>'
+        +'</div><h2 class="empty-title">What are you <em>working on?</em></h2>';
+      els.messagesInner.appendChild(panel);
       return;
     }
     c.messages.forEach(m=>els.messagesInner.appendChild(buildMsgEl(m)));
@@ -1644,6 +1619,31 @@
     item.onclick=onclick;return item;
   }
 
+  function renderEmptyActivities(){
+    const bar=$s("emptyActivities");
+    if(!document.querySelector("[data-chat-col]").classList.contains("is-empty")){
+      bar.hidden=true;bar.replaceChildren();return;
+    }
+    const focused=document.activeElement?.dataset.activity;
+    const buttons=TOOLKITS.filter(kind=>Object.hasOwn(TOOL_ICONS,kind)).map(kind=>{
+      const button=document.createElement("button");
+      button.type="button";button.className="activity-shortcut";button.dataset.activity=kind;
+      const icon=document.createElement("span");icon.className="material-symbols-outlined";
+      icon.setAttribute("aria-hidden","true");icon.textContent=TOOL_ICONS[kind];
+      button.append(icon,document.createTextNode(TOOL_LABELS[kind]));
+      button.onclick=()=>invokeTool(kind);
+      return button;
+    });
+    bar.replaceChildren(...buttons);bar.hidden=!buttons.length;
+    updateActivityShortcuts();
+    if(focused)buttons.find(b=>b.dataset.activity===focused)?.focus();
+  }
+
+  function updateActivityShortcuts(){
+    const disabled=!activeChat()||activeChat().ended||navigationBusy||sending||toolRunning;
+    $s("emptyActivities").querySelectorAll("button").forEach(b=>{b.disabled=disabled;});
+  }
+
   function renderToolMenu(){
     const menu=$s("toolMenu");
     $s("toolBtn").hidden=false;
@@ -1658,6 +1658,7 @@
       THINK_LOCKED?true:on);
     if(THINK_LOCKED)think.disabled=true;
     menu.appendChild(think);
+    renderEmptyActivities();
     if(IS_DEV)menu.appendChild(menuItem("bug_report",DEBUG?"Debug mode: on":"Debug mode",()=>{closeComposerMenus();setDebug(!DEBUG);},DEBUG));
   }
 
@@ -1910,9 +1911,10 @@
     const c=activeChat(),ended=!!(c&&c.ended);
     els.sendBtn.disabled=sending||navigationBusy||toolRunning||ended;
     els.input.disabled=sending||navigationBusy||toolRunning||ended;
-    els.input.placeholder=ended?"This conversation has ended. Start a new chat.":(matchMedia("(max-width:900px)").matches?"Ask a question…":"What would you like to understand?");
+    els.input.placeholder=ended?"This conversation has ended. Start a new chat.":"Ask a question…";
     $s("addFileBtn").disabled=navigationBusy||sending||toolRunning||FILES.length>=FILE_MAX;
     $s("toolBtn").disabled=navigationBusy||sending||toolRunning;
+    updateActivityShortcuts();
   }
   function setSending(on){sending=on;updateComposer();if(!on&&!navigationBusy)els.input.focus();}
 

@@ -25,6 +25,7 @@
 <link href="icons/apple-touch-icon-180.png" rel="apple-touch-icon"/>
 <script src="ink.js?v=editorial1" defer></script>
 <script src="maintenance.js" defer></script>
+<link rel="stylesheet" href="/enhance.css?v=study1"/>
 </head>
 <body class="docent-app docent-material">
 <script src="transition.js?v=motion1"></script>
@@ -224,6 +225,7 @@
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="/transfer.js?v=study1"></script>
 <script src="auth.js"></script>
 <script src="theme.js?v=editorial1"></script>
 <script src="mobile.js?v=ink2"></script>
@@ -759,7 +761,7 @@
     form.append("class_id",course);
     form.append("upload_token",token);
     $("uploadName").textContent=file.name;
-    uploadStage("Uploading");
+    uploadStage("Uploading");$("uploadCard").classList.remove("upload-ready");
     const bar=$("uploadBar");
     bar.style.animation="";
     bar.style.width="";
@@ -767,7 +769,7 @@
     pollTimer=setTimeout(poll,1500);
     try{
       let res;
-      try{res=await Chronos.apiFetch("/upload",{method:"POST",body:form});}
+      try{res=await transfer("/upload",form,label=>{if(!finished)uploadStage(label);});}
       catch{throw new Error("Couldn't reach the server. Check your connection and try again.");}
       const raw=await res.text();
       let data={};
@@ -780,7 +782,7 @@
       finished=true;clearTimeout(pollTimer);cancel.classList.add("hidden");
       bar.style.animation="none";
       bar.style.width="100%";
-      uploadStage("Ready");
+      uploadStage("Ready");$("uploadCard").classList.add("upload-ready");
       if(data.warning)showToast(data.warning,false);
       else showToast(`"${file.name}" added to course material`,true);
       setTimeout(()=>{if(finished&&cancel.onclick===onCancel)$("uploadCard").classList.add("hidden");},700);

@@ -1,3 +1,9 @@
+FROM node:22-slim AS assets
+WORKDIR /build
+COPY web/ web/
+COPY build-assets.sh build-assets.cjs ./
+RUN sh build-assets.sh
+
 FROM python:3.12-slim
 
 # Unbuffered stdout/stderr so logs reach `docker logs` as they happen instead of
@@ -14,6 +20,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy the rest of the app.
 COPY . .
+COPY --from=assets /build/web/ ./web/
 
 # Don't run the app as root. Nothing requires it, but a container that
 # never needs root shouldn't have it — it turns "attacker gets code execution"

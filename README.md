@@ -332,3 +332,39 @@ All endpoints below the auth layer expect a Firebase ID token in the `Authorizat
 - `/status/public` is a public, coarse health snapshot; `/status/deployment` is developer-only optional Cloud Build/Run state.
 
 Legacy rules from before courses existed are automatically migrated into the first course a teacher creates.
+
+## Docent web study tools
+
+Open **Study** from the tutor sidebar for practice history, an adaptive review plan,
+mixed exam practice, timed card reviews, a graph explorer and study sessions from
+up to five conversations. Practice tools follow the course settings. Exam prep uses
+the existing practice quiz generator and is ungraded. A review session sends up to
+two recent questions per selected chat to the same course tutor. Personal practice
+data is browser-local, keyed by account and course (60 results and 300 cards).
+Use **Clear local study data** to remove it on shared devices. Chat organization
+is stored in Firestore. Search matches titles and folders. Print / PDF opens the
+browser print dialog. Stop interrupts the browser stream. A server response that
+has already committed can still appear after a refresh.
+
+Teacher analytics now shows daily question volume, explicit confusion and
+suggested material additions. These are indicators, not measured mastery.
+Feedback stores only cumulative choice counts on the course. These count responses,
+not unique respondents. The tutor preview uses the selected teacher course.
+Each chat keeps 366 active UTC days and the latest 200 dated flags. On the first
+report or new turn for an older chat, message timestamps are used to build this
+summary. Expect additional reads during migration. The teacher dashboard combines
+daily summaries across members on a cache miss. The default path uses at most five
+parallel member queries per process. For large deployments, provision an ascending
+Firestore collection-group index on Chats.class_id before enabling
+COURSE_GROUP_INDEX=1 to use a single group query. The default needs no new index.
+Logs show history page sizes and analytics document counts and latency.
+The developer reply panel includes time spent rendering the stream.
+
+Docker builds browser CSS and local Latin text fonts in a disposable Node stage.
+Direct Flask development retains CDN styling. Run the following from the repository
+root for the additional offline checks.
+
+```sh
+python -m unittest discover -s tests -p test_learning.py
+node tests/study.cjs
+```

@@ -54,3 +54,5 @@ When a requested change substantially affects the architecture, workflows, or ke
 ## Local Gitea workflow
 
 Only when explicitly asked to commit and push to Gitea from the local machine, use `vibe` instead of `git`: `vibe commit -m "message"`, then `vibe push`. This does not apply to cloud GitHub workflows.
+
+Web enhancements live in web/study.js and web/library.js. See learning.py for dated signals and web/study.js for local study state, and build-assets.sh for the production CSS and fonts.

@@ -269,6 +269,7 @@
 <link href="ink.css?v=quiet1" rel="stylesheet"/>
 <script src="ink.js?v=editorial1" defer></script>
 <script src="maintenance.js" defer></script>
+<link rel="stylesheet" href="/enhance.css?v=study1"/>
 </head>
 <body class="docent-app docent-student">
 <script src="transition.js?v=motion1"></script>
@@ -397,7 +398,7 @@
 <div class="side-cta">
 <button class="kbtn" id="newChatBtn" type="button" data-drawer-close><span class="material-symbols-outlined">add</span><span>New conversation</span></button>
 </div>
-<div class="side-label"><span class="eyebrow">Conversations</span></div>
+<div class="side-label"><button id="studyRoom" class="study-btn" data-drawer-close>Study</button><button id="archive" class="study-btn">Archive</button></div>
 <div class="chat-search hidden" id="chatSearchWrap"><input class="fld" id="chatSearch" type="search" placeholder="Search conversations" aria-label="Search conversations" autocomplete="off"/></div>
 <div class="side-list chat-scroll" id="chatList" data-drawer-close>
 <div class="chat-skel" id="chatSkel" aria-hidden="true"><i class="skeleton" style="height:14px;width:82%"></i><i class="skeleton" style="height:14px;width:64%"></i><i class="skeleton" style="height:14px;width:74%"></i></div>
@@ -475,6 +476,9 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="auth.js"></script>
+<script src="/library.js?v=study1"></script>
+<script src="/study.js?v=study1"></script>
+<script src="/transfer.js?v=study1"></script>
 <script src="theme.js?v=editorial1"></script>
 <script src="mobile.js?v=ink2"></script>
 <script src="settings.js?v=ink2"></script>
@@ -558,6 +562,8 @@
   function activeChat(){return chats.find(c=>c.id===activeChatId);}
 
   function newChat(){
+    if(archiveView||chatFilter){archiveView=false;$s("chatSearch").value=chatFilter="";renderSidebar();}
+    $s("archive").textContent="Archive";
     if(!ACTIVE_CLASS)return;
     // Don't stack blank chats — reuse an existing empty one if present.
     const blank=chats.find(c=>c.isNew&&c.messages.length===0);
@@ -625,10 +631,10 @@
 
   async function loadMessages(c){
     if(c.loaded)return c.messages;
-    const d=await Chronos.apiJson("/chats/"+encodeURIComponent(c.id)+"/messages",undefined,"GET");
-    c.ended=!!d.ended;
+    const d=await Chronos.apiJson("/chats/"+encodeURIComponent(c.id)+"/messages?page=1",undefined,"GET");
+    c.before=d.next;c.ended=!!d.ended;
     // Students receive the answer status, not the underlying teacher sources.
-    return (d.messages||[]).map(m=>({role:m.role,content:m.content,display:m.display||null,rules:m.rules||[],
+    return (d.messages||[]).map(m=>({role:m.role,content:m.content,display:m.display||null,grounded:m.grounded,outside_allowed:m.outside_allowed,rules:m.rules||[],
       sources:m.sources||[],tool:m.tool||null,
       reviewed:!!m.reviewed,blocked:!!m.blocked}));
   }
@@ -656,7 +662,7 @@
   // With a long history, a filter box appears above the list. Below the
   // threshold it stays out of the way.
   let chatFilter="";
-  const CHAT_FILTER_MIN=12;
+
 
   function renderSidebar(animate=false){
     const scroll=els.chatList.scrollTop;
@@ -664,15 +670,19 @@
     [...els.chatList.children].forEach(n=>{if(n!==chatInd)n.remove();});
     paintHeader();
     const box=$s("chatSearchWrap");
-    box.classList.toggle("hidden",chats.length<CHAT_FILTER_MIN);
-    if(chats.length<CHAT_FILTER_MIN)chatFilter="";
+    box.classList.remove("hidden");
     const q=chatFilter.trim().toLowerCase();
-    const shown=q?chats.filter(c=>c.id===activeChatId||(c.title||"").toLowerCase().includes(q)):chats;
-    if(q&&shown.length===0){
+    const shown=q?chats.filter(c=>[c.title,c.folder].some(v=>(v||"").toLowerCase().includes(q))):chats;
+    const grouped=orderedChats(shown);
+    if(!grouped.length){
       const p=document.createElement("p");p.className="chat-empty";
-      p.textContent="No matches";els.chatList.appendChild(p);
+      p.textContent=q?"No matches":archiveView?"No archived chats":"No conversations";els.chatList.appendChild(p);
     }
-    shown.forEach((c,i)=>{
+    let previousGroup;
+    grouped.forEach((c,i)=>{
+      const group=groupName(c);
+      if(group!==previousGroup)els.chatList.append(element("p",group,"history-group"));
+      previousGroup=group;
       const on=c.id===activeChatId;
       const row=document.createElement("div");
       row.className="chat-row"+(on?" on":"")+(animate?" enter":"");
@@ -686,14 +696,16 @@
       it.addEventListener("focus",warm);
       row.addEventListener("touchstart",warm,{passive:true});
       const del=document.createElement("button");
-      del.className="chat-delete";del.type="button";del.setAttribute("aria-label","Delete conversation: "+c.title);
-      del.dataset.drawerKeep="1";   // deleting a conversation shouldn't shut the drawer
-      del.title="Delete conversation";
-      del.innerHTML='<span class="material-symbols-outlined" style="font-size:18px">delete</span>';
-      del.onclick=(e)=>{e.stopPropagation();deleteChat(c.id);};
+      del.className="chat-delete";del.type="button";del.dataset.drawerKeep="1";
+      del.setAttribute("aria-label","Manage "+c.title);del.textContent="•••";
+      del.onclick=e=>{e.stopPropagation();organizeChat(c);};
       row.appendChild(it);row.appendChild(del);
       els.chatList.appendChild(row);
     });
+    if(nextPage){
+      const more=action("More conversations",moreChats);more.dataset.drawerKeep="1";
+      els.chatList.append(more);
+    }
     els.chatList.scrollTop=scroll;
     moveChatInd();
   }
@@ -753,10 +765,18 @@
         +'<path stroke="currentColor" stroke-width="3" stroke-linecap="round" d="M47 39h42m-42 58h42M53 39v8c0 11 15 14 15 21s-15 10-15 21v8m30-58v8c0 11-15 14-15 21s15 10 15 21v8"/>'
         +'</g><path class="welcome-sand-stream" stroke="var(--gold)" stroke-width="2" stroke-linecap="round" stroke-dasharray="1 5" d="M68 71v16"/></svg>'
         +'</div><h2 class="empty-title">What are you <em>working on?</em></h2>';
-      els.messagesInner.appendChild(panel);
+      welcome(panel);els.messagesInner.appendChild(panel);
       return;
     }
-    c.messages.forEach(m=>els.messagesInner.appendChild(buildMsgEl(m)));
+    if(c.messages.length<=(c.visible||60))historyButton(c);
+    for(const m of c.messages.slice(-(c.visible||60)))els.messagesInner.appendChild(buildMsgEl(m));
+    if(c.messages.length>(c.visible||60)){
+      els.messagesInner.prepend(action("Show previous messages",()=>{
+        if(sending)return;
+        const offset=els.messages.scrollHeight-els.messages.scrollTop;
+        c.visible=(c.visible||60)+60;renderMessages();els.messages.scrollTop=els.messages.scrollHeight-offset;
+      }));
+    }
     scrollBottom();
   }
 
@@ -771,7 +791,7 @@
 
   function buildMsgEl(m){
     if(m.role==="tool_status")return buildToolStatus(m);
-    if(m.role==="error")return buildErrorNote(m.content);
+    if(m.role==="error")return buildErrorNote(m.content,m.retry);
     if(m.role==="student"){
       const w=document.createElement("div");w.className="flex flex-col items-end mb-stack-lg pr-1.5";
       const b=document.createElement("div");
@@ -794,6 +814,7 @@
     if(m.content&&!m.blocked&&!m.tool)w.appendChild(buildMsgActions(m));
     if(m.blocked)w.appendChild(blockedNote());
     if(m.reviewed)w.appendChild(reviewedNote());
+    answerOrigin(m,w);
     // Sources are teacher-only: students never see the underlying material,
     // teachers get a collapsible dropdown beneath the answer. The role check
     // wraps the whole expression — keying it off "the server sent sources" is
@@ -806,7 +827,7 @@
     // activity there wiped every answer the student had already given and
     // replayed the .learning-tool pop animation each time.
     if(m.tool){
-      if(!m._toolEl){m._toolEl=buildLearningTool(m.tool);}
+      if(!m._toolEl){m._toolEl=lazyActivity(m.tool);}
       else{m._toolEl.classList.remove("toolkit-enter");}
       w.appendChild(m._toolEl);
     }
@@ -905,342 +926,38 @@
     return d;
   }
 
-  function toolTitle(box,kind,title){
-    const label=document.createElement("p");label.className="slabel mb-1";label.textContent=kind;
-    const h=document.createElement("h3");h.className="tool-heading";h.textContent=title||kind;
-    box.append(label,h);
-  }
-  function buildLearningTool(tool){
-    const box=document.createElement("section");box.className="learning-tool toolkit-enter";
-    if(tool.type==="quiz"){
-      buildQuizTool(box,tool);
-    }else if(tool.type==="flashcards"){
-      buildFlashcardTool(box,tool);
-    }else if(tool.type==="concept_map"){
-      buildConceptMap(box,tool);
-    }else if(tool.type==="review_sheet"){
-      buildReviewSheet(box,tool);    }else { toolTitle(box,"Learning activity",tool.title); }
-    // Stagger the pieces of the activity in, then drop the class so a later
-    // rebuild of the thread does not replay the entrance.
-    box.querySelectorAll(".tool-topline,.map-group,.review-sec").forEach((el,i)=>el.style.setProperty("--i",Math.min(i,10)));
-    box.addEventListener("animationend",e=>{if(e.target===box)box.classList.remove("toolkit-enter");});
-    return box;
-  }
-
-  // Concept map: each node carries its outgoing links as chips; a chip jumps to
-  // and pulses the node it points at.
-  function buildConceptMap(box,tool){
-    toolTitle(box,"Concept map",tool.title);
-    const nodes=tool.nodes||[],links=tool.links||[],groups=[];
-    const wrap=document.createElement("div");wrap.style.marginTop="14px";
-    nodes.forEach((node,i)=>{
-      const g=document.createElement("div");g.className="map-group";groups[i]=g;
-      const n=document.createElement("div");n.className="map-node";n.innerHTML="<strong></strong><span></span>";
-      n.querySelector("strong").textContent=node.label;n.querySelector("span").textContent=node.detail?" — "+node.detail:"";
-      g.appendChild(n);
-      const out=links.filter(l=>l.from===i&&nodes[l.to]);
-      if(out.length){
-        const row=document.createElement("div");row.className="map-links";
-        out.forEach(l=>{
-          const chip=document.createElement("button");chip.type="button";chip.className="map-chip";
-          chip.textContent=(l.label||"relates to")+" → "+nodes[l.to].label;
-          chip.onclick=()=>{
-            const target=groups[l.to];if(!target)return;
-            target.scrollIntoView({behavior:motionReduced()?"auto":"smooth",block:"nearest"});
-            target.classList.remove("pulse");void target.offsetWidth;target.classList.add("pulse");
-          };
-          row.appendChild(chip);
-        });
-        g.appendChild(row);
-      }
-      wrap.appendChild(g);
+  let activityScript;
+  async function activityReady(tool){
+    if(!activityScript)activityScript=new Promise((resolve,reject)=>{
+      const js=document.createElement("script");js.src="/activities.js?v=study1";
+      js.onload=resolve;js.onerror=()=>{activityScript=null;reject(Error("Activity unavailable."));};
+      document.head.append(js);
     });
-    box.appendChild(wrap);
+    await activityScript;
+    return buildLearningTool(tool);
   }
-
-  // Review sheet: collapsible sections whose points can be ticked off, with a
-  // running count so it doubles as a study checklist.
-  function buildReviewSheet(box,tool){
-    toolTitle(box,"Review sheet",tool.title);
-    const sections=(tool.sections||[]).filter(s=>s&&s.heading);
-    const total=sections.reduce((n,s)=>n+(s.points||[]).length,0);
-    let done=0;
-    const tools=document.createElement("div");tools.className="review-tools";tools.style.marginTop="14px";
-    const count=document.createElement("span");
-    const toggleAll=document.createElement("button");toggleAll.type="button";toggleAll.textContent="Collapse all";
-    tools.append(count,toggleAll);
-    const bar=document.createElement("div");bar.className="tool-bar";bar.style.margin="0 0 8px";const fill=document.createElement("i");bar.appendChild(fill);
-    const paint=()=>{count.textContent=done+" of "+total+" reviewed";fill.style.setProperty("--p",(total?done/total*100:0)+"%");};
-    box.append(tools,bar);
-    const secs=[];
-    sections.forEach((section,si)=>{
-      const sec=document.createElement("div");sec.className="review-sec open";
-      const head=document.createElement("button");head.type="button";head.className="review-head";head.setAttribute("aria-expanded","true");
-      const title=document.createElement("span");title.textContent=section.heading;
-      const rc=document.createElement("span");rc.className="rcount";
-      const chev=document.createElement("span");chev.className="material-symbols-outlined chev text-[18px]";chev.textContent="expand_more";
-      head.append(title,rc,chev);
-      const body=document.createElement("div");body.className="review-body";const inner=document.createElement("div");body.appendChild(inner);
-      const pts=section.points||[];let secDone=0;
-      const paintSec=()=>{rc.textContent=secDone+"/"+pts.length;};
-      pts.forEach(point=>{
-        const b=document.createElement("button");b.type="button";b.className="review-pt";b.setAttribute("role","checkbox");b.setAttribute("aria-checked","false");
-        const bx=document.createElement("span");bx.className="box";const tx=document.createElement("span");tx.className="txt";tx.textContent=point;
-        b.append(bx,tx);
-        b.onclick=()=>{const on=b.classList.toggle("done");b.setAttribute("aria-checked",String(on));done+=on?1:-1;secDone+=on?1:-1;paint();paintSec();};
-        inner.appendChild(b);
-      });
-      const setOpen=open=>{sec.classList.toggle("open",open);head.setAttribute("aria-expanded",String(open));};
-      head.onclick=()=>setOpen(!sec.classList.contains("open"));
-      sec.append(head,body);paintSec();box.appendChild(sec);secs.push(setOpen);
-    });
-    toggleAll.onclick=()=>{const collapse=toggleAll.textContent==="Collapse all";secs.forEach(f=>f(!collapse));toggleAll.textContent=collapse?"Expand all":"Collapse all";};
-    paint();
-  }
-
-  function toolHeader(box,kind,title,count){
-    const top=document.createElement("div");top.className="tool-topline";
-    const copy=document.createElement("div");toolTitle(copy,kind,title);top.appendChild(copy);
-    const badge=document.createElement("span");badge.className="tool-count";badge.textContent=count;top.appendChild(badge);box.appendChild(top);
-    return badge;
-  }
-
-  function toolDots(total,current){
-    const dots=document.createElement("div");dots.className="tool-progress-dots";dots.setAttribute("aria-hidden","true");
-    for(let i=0;i<total;i++){const dot=document.createElement("span");if(i===current)dot.className="on";dots.appendChild(dot);}return dots;
-  }
-
-  // Counts a number up to its target so a result lands instead of just appearing.
-  function countUp(el,target,total){
-    if(motionReduced()){el.textContent=target+" / "+total;return;}
-    let start=null;
-    const tick=ts=>{
-      if(start===null)start=ts;
-      const p=Math.min(1,(ts-start)/800);
-      el.textContent=Math.round(target*(1-Math.pow(1-p,3)))+" / "+total;
-      if(p<1&&el.isConnected)requestAnimationFrame(tick);
-    };
-    el.textContent="0 / "+total;requestAnimationFrame(tick);
-  }
-  function toolBar(box){
-    const bar=document.createElement("div");bar.className="tool-bar";const fill=document.createElement("i");bar.appendChild(fill);box.appendChild(bar);
-    return ratio=>fill.style.setProperty("--p",Math.round(ratio*100)+"%");
-  }
-
-  function buildQuizTool(box,tool){
-    const questions=(tool.questions||[]).filter(q=>q&&q.prompt&&Array.isArray(q.options)&&q.options.length>1);
-    if(!questions.length){toolTitle(box,"Practice quiz",tool.title);return;}
-    // `order` is the queue of question numbers being asked: all of them at first,
-    // then only the missed ones after "Retry missed".
-    let order=questions.map((q,i)=>i),index=0,advanceTimer=null,readingUntil=0,dir="next",finished=false;
-    const answers=Array(questions.length).fill(null);
-    const badge=toolHeader(box,"Practice quiz",tool.title,"Question 1 of "+questions.length);
-    const setBar=toolBar(box);
-    const stage=document.createElement("div");stage.className="tool-stage";box.appendChild(stage);
-    const nav=document.createElement("div");nav.className="tool-nav";box.appendChild(nav);
-    const previous=document.createElement("button");previous.type="button";previous.textContent="Previous";
-    const next=document.createElement("button");next.type="button";
-    const markReading=()=>{readingUntil=Date.now()+5000;};
-    ["pointerenter","focusin","touchstart","keydown"].forEach(type=>stage.addEventListener(type,markReading,{passive:type!=="focusin"&&type!=="keydown"}));
-    const clearAdvance=()=>{if(advanceTimer){clearTimeout(advanceTimer);advanceTimer=null;}};
-    const goNext=()=>{dir="next";if(index<order.length-1){index++;render();}else renderComplete();};
-    const scheduleAdvance=()=>{
-      clearAdvance();
-      if(answers[order[index]]===null)return;
-      const advance=()=>{
-        if(document.hidden||Date.now()<readingUntil){advanceTimer=setTimeout(advance,900);return;}
-        goNext();
-      };
-      advanceTimer=setTimeout(advance,5000);
-    };
-    // Answering re-renders in place (.still) so only the chosen option and the
-    // feedback animate, not the whole question.
-    const choose=optionIndex=>{
-      const q=order[index];if(answers[q]!==null)return;
-      answers[q]=optionIndex;render(false);scheduleAdvance();
-      playSound(optionIndex===questions[q].answer?"correct":"incorrect");
-    };
-    const render=(animate=true)=>{
-      finished=false;
-      const hadFocus=box.contains(document.activeElement);
-      clearAdvance();stage.replaceChildren();nav.replaceChildren();
-      stage.dataset.dir=dir;stage.classList.toggle("still",!animate);
-      const qn=order[index],question=questions[qn],answer=answers[qn];
-      badge.textContent="Question "+(index+1)+" of "+order.length;
-      setBar(order.filter(q=>answers[q]!==null).length/order.length);
-      const prompt=document.createElement("p");prompt.className="tool-prompt";prompt.textContent=question.prompt;stage.appendChild(prompt);
-      const options=document.createElement("div");options.className="quiz-options";stage.appendChild(options);
-      question.options.forEach((option,optionIndex)=>{
-        const choice=document.createElement("button");choice.type="button";choice.className="quiz-option";choice.style.setProperty("--i",optionIndex);
-        const letter=document.createElement("span");letter.className="quiz-letter";letter.textContent=String.fromCharCode(65+optionIndex);
-        const text=document.createElement("span");text.textContent=option;choice.append(letter,text);
-        if(answer!==null){choice.disabled=true;if(optionIndex===answer)choice.classList.add(answer===question.answer?"correct":"wrong");if(tool.reveal_final_answers===true&&answer!==question.answer&&optionIndex===question.answer)choice.classList.add("correct");}
-        choice.onclick=()=>choose(optionIndex);options.appendChild(choice);
-      });
-      if(answer!==null){
-        const feedback=document.createElement("p");feedback.className="quiz-feedback "+(answer===question.answer?"good":"missed");
-        if(answer===question.answer)feedback.textContent="Correct. "+(question.explanation||"Nice work—keep going.");
-        else if(tool.reveal_final_answers===true)feedback.textContent="Not quite. "+(question.explanation||"Review this idea, then try a similar question.");
-        else feedback.textContent="Not quite. You can review this concept with AI at the end.";
-        stage.appendChild(feedback);
-      }
-      previous.disabled=index===0;previous.onclick=()=>{dir="prev";index--;render();};
-      next.textContent=index===order.length-1?"Finish":"Next";next.disabled=answer===null;next.className=answer===null?"":"primary";next.onclick=goNext;
-      nav.append(previous,toolDots(order.length,index),next);
-      if(hadFocus)(answer!==null?next:stage.querySelector(".quiz-option"))?.focus({preventScroll:true});
-    };
-    const renderComplete=()=>{
-      finished=true;clearAdvance();stage.replaceChildren();nav.replaceChildren();
-      stage.dataset.dir="next";stage.classList.remove("still");badge.textContent="Complete";setBar(1);
-      const score=answers.reduce((total,answer,i)=>total+(answer===questions[i].answer?1:0),0);
-      const missed=questions.map((q,i)=>i).filter(i=>answers[i]!==questions[i].answer);
-      playSound(score/questions.length>=.7?"highScore":"lowScore");
-      const complete=document.createElement("div");complete.className="tool-complete";
-      const label=document.createElement("p");label.className="slabel";label.textContent="Quiz complete";
-      const scoreLine=document.createElement("div");scoreLine.className="tool-score";
-      const copy=document.createElement("p");copy.textContent=score===questions.length?"Strong recall. Keep the ideas connected by explaining one in your own words.":"Your result is ready for a focused follow-up in this chat.";
-      const recap=document.createElement("ul");recap.className="quiz-recap";
-      questions.forEach((q,i)=>{
-        const ok=answers[i]===q.answer;
-        const li=document.createElement("li");li.className=ok?"ok":"";li.style.setProperty("--i",Math.min(i,8));
-        const mark=document.createElement("span");mark.className="mark";mark.textContent=ok?"✓":"✗";
-        const txt=document.createElement("span");txt.textContent=q.prompt+(!ok&&tool.reveal_final_answers===true?" — "+q.options[q.answer]:"");
-        li.append(mark,txt);recap.appendChild(li);
-      });
-      const actions=document.createElement("div");actions.className="tool-actions";
-      const review=document.createElement("button");review.type="button";review.className="tool-review primary";review.textContent="Review with AI";
-      review.onclick=()=>sendQuizReview(tool,questions,answers,score,review);actions.appendChild(review);
-      if(missed.length){
-        const retry=document.createElement("button");retry.type="button";retry.className="tool-review";retry.textContent="Retry missed ("+missed.length+")";
-        retry.onclick=()=>{order=missed.slice();missed.forEach(i=>{answers[i]=null;});index=0;dir="next";render();};actions.appendChild(retry);
-      }
-      complete.append(label,scoreLine,copy,recap,actions);stage.appendChild(complete);
-      countUp(scoreLine,score,questions.length);
-      const restart=document.createElement("button");restart.type="button";restart.textContent="Try again";restart.onclick=()=>{answers.fill(null);order=questions.map((q,i)=>i);index=0;dir="next";render();};nav.append(restart,toolDots(questions.length,questions.length-1));
-    };
-    // A–D or 1–4 answers the open question when focus is inside the quiz.
-    box.addEventListener("keydown",e=>{
-      if(finished||e.ctrlKey||e.metaKey||e.altKey)return;
-      const q=order[index];if(answers[q]!==null)return;
-      let i=-1;
-      if(/^[1-9]$/.test(e.key))i=+e.key-1;else if(/^[a-zA-Z]$/.test(e.key))i=e.key.toUpperCase().charCodeAt(0)-65;
-      if(i>=0&&i<questions[q].options.length){e.preventDefault();choose(i);}
-    });
-    render();
-  }
-
-  function sendQuizReview(tool,questions,answers,score,button){
-    if(navigationBusy||sending||toolRunning)return;
-    const detail=questions.map((question,index)=>{
-      const selected=answers[index]===null?"No answer":question.options[answers[index]];
-      return "- Q"+(index+1)+": "+question.prompt+" | My answer: "+selected+" | Result: "+(answers[index]===question.answer?"correct":"needs review");
-    }).join("\n");
-    const summary="Quiz result summary\nActivity: "+(tool.title||"Practice quiz")+"\nScore: "+score+"/"+questions.length+"\n"+detail+"\nPlease identify the concepts I need to review, explain only what I missed, then give me one short targeted practice question.";
-    button.disabled=true;button.textContent="Sending to AI…";els.input.value=summary;
-    send({display:"Help me review my answers."}).then(sent=>{button.disabled=!!sent;button.textContent=sent?"Sent to AI":"Review with AI";})
-      .catch(()=>{button.disabled=false;button.textContent="Review with AI";});
-  }
-
-  function buildFlashcardTool(box,tool){
-    const cards=(tool.cards||[]).filter(card=>card&&card.front&&card.back);
-    if(!cards.length){toolTitle(box,"Flashcards",tool.title);return;}
-    // `deck` is the queue of card numbers being studied; "Study remaining" narrows it.
-    let deck=cards.map((c,i)=>i),index=0,flipped=false,dir="next",finished=false;
-    const known=new Set(),again=new Set();
-    const badge=toolHeader(box,"Flashcards",tool.title,"Card 1 of "+cards.length);
-    const setBar=toolBar(box);
-    const stage=document.createElement("div");stage.className="tool-stage";box.appendChild(stage);
-    const nav=document.createElement("div");nav.className="tool-nav";box.appendChild(nav);
-    const flipLabel=()=>flipped?"Showing answer. Activate to show prompt.":"Showing prompt. Activate to reveal answer.";
-    const go=step=>{
-      dir=step>0?"next":"prev";flipped=false;
-      if(index+step>=deck.length){renderComplete();return;}
-      index=Math.max(0,index+step);render();
-    };
-    const rate=kind=>{
-      const ci=deck[index];
-      if(kind==="got"){known.add(ci);again.delete(ci);}else{again.add(ci);known.delete(ci);}
-      go(1);
-    };
-    const render=()=>{
-      finished=false;
-      const hadFocus=box.contains(document.activeElement);
-      stage.replaceChildren();nav.replaceChildren();
-      stage.dataset.dir=dir;stage.classList.remove("still");
-      const ci=deck[index],data=cards[ci];
-      badge.textContent="Card "+(index+1)+" of "+deck.length;setBar(index/deck.length);
-      const shell=document.createElement("div");shell.className="flashcard-shell";
-      const card=document.createElement("button");card.type="button";card.className="flashcard"+(flipped?" is-flipped":"");card.setAttribute("aria-pressed",String(flipped));card.setAttribute("aria-label",flipLabel());
-      const front=document.createElement("span");front.className="flash-face front";const frontLabel=document.createElement("span");frontLabel.className="flash-label";frontLabel.textContent="Prompt";const frontText=document.createElement("strong");frontText.className="flash-text";frontText.textContent=data.front;const frontHint=document.createElement("span");frontHint.className="flash-hint";frontHint.textContent="";front.append(frontLabel,frontText,frontHint);
-      const back=document.createElement("span");back.className="flash-face back";const backLabel=document.createElement("span");backLabel.className="flash-label";backLabel.textContent="Answer";const backText=document.createElement("strong");backText.className="flash-text";backText.textContent=data.back;const backHint=document.createElement("span");backHint.className="flash-hint";backHint.textContent="";back.append(backLabel,backText,backHint);
-      card.append(front,back);
-      const rating=document.createElement("div");rating.className="flash-rate";
-      const againBtn=document.createElement("button");againBtn.type="button";againBtn.className="again";againBtn.textContent="Still learning";againBtn.onclick=()=>rate("again");
-      const gotBtn=document.createElement("button");gotBtn.type="button";gotBtn.className="got";gotBtn.textContent="Got it";gotBtn.onclick=()=>rate("got");
-      rating.append(againBtn,gotBtn);
-      const syncRating=()=>{rating.classList.toggle("show",flipped);againBtn.disabled=gotBtn.disabled=!flipped;};
-      syncRating();
-      // Keep this card mounted: rebuilding it made the flipped state the
-      // initial state, so its transform transition could never be seen.
-      card.onclick=()=>{
-        flipped=!flipped;
-        card.classList.toggle("is-flipped",flipped);
-        card.setAttribute("aria-pressed",String(flipped));card.setAttribute("aria-label",flipLabel());
-        syncRating();
-      };
-      shell.appendChild(card);
-      const tally=document.createElement("div");tally.className="flash-tally";
-      tally.innerHTML="<span>Got it <b>"+known.size+"</b></span><span>Still learning <b>"+again.size+"</b></span>";
-      const shuffle=document.createElement("button");shuffle.type="button";shuffle.textContent="Shuffle";
-      shuffle.style.cssText="margin-left:auto;border:0;background:transparent;color:var(--c-sub);font:inherit;font-size:12px;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer";
-      shuffle.onclick=()=>{
-        for(let i=deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]];}
-        index=0;flipped=false;dir="next";render();
-      };
-      tally.appendChild(shuffle);
-      stage.append(shell,rating,tally);
-      const previous=document.createElement("button");previous.type="button";previous.textContent="Previous";previous.disabled=index===0;previous.onclick=()=>go(-1);
-      const next=document.createElement("button");next.type="button";next.textContent=index===deck.length-1?"Finish":"Next";next.onclick=()=>go(1);
-      nav.append(previous,deck.length<=14?toolDots(deck.length,index):document.createElement("span"),next);
-      if(hadFocus)card.focus({preventScroll:true});
-    };
-    const renderComplete=()=>{
-      finished=true;stage.replaceChildren();nav.replaceChildren();
-      stage.dataset.dir="next";stage.classList.remove("still");badge.textContent="Complete";setBar(1);
-      const remaining=cards.map((c,i)=>i).filter(i=>!known.has(i));
-      const complete=document.createElement("div");complete.className="tool-complete";
-      const label=document.createElement("p");label.className="slabel";label.textContent="Deck complete";
-      const scoreLine=document.createElement("div");scoreLine.className="tool-score";
-      const copy=document.createElement("p");
-      copy.textContent=remaining.length?remaining.length+(remaining.length===1?" card is":" cards are")+" still worth another pass.":"You got every card. Try explaining a few from memory.";
-      complete.append(label,scoreLine,copy);
-      const actions=document.createElement("div");actions.className="tool-actions";
-      if(remaining.length){
-        const study=document.createElement("button");study.type="button";study.className="tool-review primary";study.textContent="Study remaining ("+remaining.length+")";
-        study.onclick=()=>{deck=remaining.slice();index=0;flipped=false;dir="next";render();};actions.appendChild(study);
-      }
-      const restart=document.createElement("button");restart.type="button";restart.className="tool-review";restart.textContent="Restart";
-      restart.onclick=()=>{known.clear();again.clear();deck=cards.map((c,i)=>i);index=0;flipped=false;dir="next";render();};actions.appendChild(restart);
-      complete.appendChild(actions);stage.appendChild(complete);countUp(scoreLine,known.size,cards.length);
-    };
-    // ← / → move between cards; 1 / 2 rate a revealed card.
-    box.addEventListener("keydown",e=>{
-      if(finished||e.ctrlKey||e.metaKey||e.altKey)return;
-      if(e.key==="ArrowRight"){e.preventDefault();go(1);}
-      else if(e.key==="ArrowLeft"&&index>0){e.preventDefault();go(-1);}
-      else if(flipped&&e.key==="1"){rate("again");}
-      else if(flipped&&e.key==="2"){rate("got");}
-    });
-    render();
+  function lazyActivity(tool){
+    const slot=element("div","Loading activity…");
+    const show=()=>activityReady(tool).then(node=>slot.replaceChildren(node))
+      .catch(()=>slot.replaceChildren(action("Retry activity",show)));
+    if(!window.IntersectionObserver)show();
+    else{
+      const observer=new IntersectionObserver(entries=>{
+        if(entries.some(e=>e.isIntersecting)){observer.disconnect();show();}
+      },{rootMargin:"300px"});
+      observer.observe(slot);
+    }
+    return slot;
   }
   function buildToolProgress(request){
     return {role:"tool_status",state:"using",text:"Creating "+(TOOL_LABELS[request.type]||"activity").toLowerCase()+"…"};
   }
   // A failure shown as a failure, not as something the tutor said. Messages are generic by design.
-  function buildErrorNote(text){
+  function buildErrorNote(text,retry){
     const box=document.createElement("div");box.className="err-note";box.setAttribute("role","alert");
     box.innerHTML='<span class="material-symbols-outlined" aria-hidden="true">error</span><span class="en-text"></span>';
     box.querySelector(".en-text").textContent=text;
+    if(retry)box.append(action("Retry",retry));
     return box;
   }
   function buildToolStatus(status){
@@ -1255,6 +972,10 @@
     }
     return box;
   }
+  let followReply=true;
+  els.messages.addEventListener("scroll",()=>{
+    followReply=els.messages.scrollHeight-els.messages.clientHeight-els.messages.scrollTop<90;
+  },{passive:true});
   function scrollBottom(){els.messages.scrollTop=els.messages.scrollHeight;}
   // "Latest" pill: appears once the reader has scrolled away from the bottom.
   (function(){
@@ -1329,8 +1050,8 @@
     function track(){
       if(!pending.isConnected)return;
       let y=null;
-      const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT,{acceptNode:t=>pending.contains(t)||!t.textContent.trim()?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT});
-      let last=null,t;while((t=walker.nextNode()))last=t;
+      let last=tail.isConnected&&tail.hasChildNodes()?tail:pending.previousElementSibling;
+      while(last?.lastChild)last=last.lastChild;
       if(last){
         const range=document.createRange();range.selectNodeContents(last);
         const rects=range.getClientRects(),r=rects[rects.length-1];
@@ -1347,7 +1068,8 @@
     const tail=document.createElement("div");tail.className="stream-tail";
     tail.hidden=true;node.append(tail,pending);
     let source="",typed="",committed=0,typingTimer=null,finishResolve=null,finishRequested=false;
-    const TYPE_TICK_MS=24;
+    let renderMs=0;
+    const TYPE_TICK_MS=(navigator.hardwareConcurrency||8)<=4?55:32;
     function preview(src){
       const fences=src.match(/```/g)||[];
       if(fences.length%2===0)return renderMarkdown(src);
@@ -1357,6 +1079,7 @@
       return renderMarkdown(before)+"<pre><code>"+escapeHtml(rest)+"</code></pre>";
     }
     function flush(final){
+      const start=performance.now();
       const visible=final?source:typed;
       if(tail.parentNode!==node)node.insertBefore(tail,pending.parentNode===node?pending:null);
       let end=committed;
@@ -1376,8 +1099,9 @@
         else{tail.hidden=false;tail.innerHTML=preview(remaining);}
       }
       if(!final)markLive();
-      track();
-      if(node.isConnected)scrollBottom();
+      if(!final)track();
+      if(node.isConnected&&followReply)scrollBottom();
+      renderMs+=performance.now()-start;
     }
     // Typing speed follows the stream. Once chunks start arriving, arrivalCps tracks how
     // fast text comes in (smoothed), and the reveal runs a little faster than that plus
@@ -1393,7 +1117,7 @@
       const backlog=source.length-typed.length;
       if(backlog>0){
         let count;
-        if(motionReduced())count=backlog;
+        if(motionReduced()||finishRequested||document.hidden)count=backlog;
         else{
           carry+=typingCps(backlog)*TYPE_TICK_MS/1000;
           count=Math.min(Math.floor(carry),backlog);carry-=count;
@@ -1413,7 +1137,7 @@
           if(/[.!?]/.test(last)&&Math.random()<.5)delay+=45;
           else if(/[,;:]/.test(last)&&Math.random()<.35)delay+=20;
         }
-        typingTimer=setTimeout(typeNext,delay);return;
+        typingTimer=setTimeout(()=>{if(document.hidden)typeNext();else requestAnimationFrame(typeNext);},delay);return;
       }
       if(finishRequested){flush(true);if(finishResolve){finishResolve();finishResolve=null;}}
     }
@@ -1437,6 +1161,7 @@
         return new Promise(resolve=>{finishResolve=resolve;scheduleTyping();});
       },
       status(phase){if(PHASE_ARIA[phase])setPhase(phase);},
+      get renderMs(){return Math.round(renderMs);},
       get text(){return source;}
     };
   }
@@ -1482,7 +1207,7 @@
   // DOM: without it a finished quiz would call replaceWith() on a node that
   // renderMessages had already thrown away, and vanish silently.
   let VIEW_GEN=0,toolAbort=null;
-  function invalidateView(){ VIEW_GEN++;stopSound();if(toolAbort){toolAbort.abort();toolAbort=null;} }
+  function invalidateView(){ VIEW_GEN++;replyController=null;stopSound();if(toolAbort){toolAbort.abort();toolAbort=null;} }
 
   // The placeholder that holds an activity's place while it is built: a skeleton card whose
   // lines write themselves, with the status glyph in the gutter beside it.
@@ -1550,7 +1275,7 @@
       }
       if(!res.ok||data.error||!data.tool)throw new Error(data.error||"Couldn’t create that activity.");
       const msg={role:"teacher",content:"",tool:data.tool,sources:data.sources||[]};
-      msg._toolEl=buildLearningTool(data.tool);
+      msg._toolEl=await activityReady(data.tool);if(gen!==VIEW_GEN||stopped)return;
       chat.messages=chat.messages.filter(item=>item!==status);
       chat.messages.push(msg);
       playSound("done");
@@ -1566,7 +1291,7 @@
     }finally{
       if(toolAbort===controller)toolAbort=null;
       toolRunning=false;updateComposer();
-      if(gen===VIEW_GEN)scrollBottom();
+      if(gen===VIEW_GEN&&followReply)scrollBottom();
     }
   }
 
@@ -1740,7 +1465,7 @@
       stages.forEach(([k,v])=>{const r=dbgEl("div");r.appendChild(dbgEl("div","dbg-row",""));
         r.firstChild.appendChild(dbgEl("span",null,k));r.firstChild.appendChild(dbgEl("span","dbg-num",fmtMs(v)));r.appendChild(dbgBar(v/total));tl.appendChild(r);});
       tl.appendChild(dbgKV([["First words appeared",fmtMs(t.first_token_ms)],["Server total",fmtMs(t.total_ms)],
-        ["Browser: first text",fmtMs(c.first_delta_ms)],["Browser: finished",fmtMs(c.done_ms)]]));
+        ["Browser: first text",fmtMs(c.first_delta_ms)],["Browser: finished",fmtMs(c.done_ms)],["Rendering",fmtMs(c.render_ms)]]));
       body.appendChild(dbgSection("Where the time went",tl));
 
       // 3. What the search found.
@@ -1824,6 +1549,7 @@
     }
   }
 
+  let replyController=null;
   async function send(options={}){
     if(navigationBusy||sending||toolRunning)return;
     const text=els.input.value.trim();if(!text)return;
@@ -1836,6 +1562,8 @@
     renderMessages();
     // renderMessages rebuilds quietly; only the message just sent should move in.
     if(els.messagesInner.lastElementChild)els.messagesInner.lastElementChild.classList.add("enter");
+    followReply=true;
+    const viewAtSend=VIEW_GEN,control=replyController=new AbortController();
     setSending(true);
     const tm={role:"teacher",content:"",rules:[],sources:[],tool:null};c.messages.push(tm);
     const el=buildMsgEl(tm);el.classList.add("enter");els.messagesInner.appendChild(el);
@@ -1849,13 +1577,15 @@
       body.think=isThinking(c);
       if(options.display)body.display=options.display;
       if(DEBUG)body.debug=true;
-      const res=await Chronos.apiFetch("/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+      const res=await Chronos.apiFetch("/chat",{signal:control.signal,method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
       reachedServer=true;setStatus("online");
       const data=await readChatResponse(res,chunk=>{if(!tFirst)tFirst=performance.now();tm.content+=chunk;stream.push(chunk);},phase=>stream.status(phase));
       if(data.error)throw new Error(data.details||data.error);
+      if(replyController===control){replyController=null;updateComposer();}
+      c.last_active=Date.now()/1000;
       if(DEBUG&&data.debug){
         tm.debug=Object.assign({},data.debug,{client:{first_delta_ms:tFirst?Math.round(tFirst-tSent):null,done_ms:Math.round(performance.now()-tSent),
-          cache_hit_chats:ALL_CHATS.filter(x=>x.loaded).length}});
+          render_ms:stream.renderMs,cache_hit_chats:ALL_CHATS.filter(x=>x.loaded).length}});
       }
       // Adopt the server's chat id/title for a freshly-created conversation.
       if(data.chat_id&&c.isNew){const oldId=c.id;c.id=data.chat_id;if(c.think!==undefined)setThinking(c,c.think);c.isNew=false;c.loaded=true;if(data.title)c.title=data.title;if(activeChatId===oldId)activeChatId=c.id;renderSidebar();}
@@ -1864,24 +1594,40 @@
       // no longer means "nothing backed this answer".
       const streamedText=stream.text;
       tm.content=data.response||streamedText;tm.rules=data.rules_used||[];tm.sources=data.sources||[];
-      tm.reviewed=!!data.reviewed;tm.blocked=!!data.blocked;
-      if(data.ended){c.ended=true;updateComposer();}
+      tm.outside_allowed=data.outside_allowed;tm.grounded=data.grounded;tm.reviewed=!!data.reviewed;tm.blocked=!!data.blocked;
+      if(data.ended)c.ended=true;
+      if(viewAtSend!==VIEW_GEN){
+        if(c===activeChat()&&!sending)renderMessages();
+        return true;
+      }
       if(!!data.thinking_locked!==THINK_LOCKED){THINK_LOCKED=!!data.thinking_locked;renderToolMenu();}
-      if(c.id!==activeChatId){setSending(false);return true;}
+      if(c.id!==activeChatId)return true;
       if(Array.isArray(data.toolkits)){TOOLKITS=data.toolkits;renderToolMenu();}
       const gen=VIEW_GEN;
       await stream.finish(streamedText.trim()===tm.content?streamedText:tm.content);
       if(tm.content&&!tm.blocked)b.after(buildMsgActions(tm));
       if(tm.reviewed)el.appendChild(reviewedNote());
+      answerOrigin(tm,el);
       const sources=IS_TEACHER?(tm.sources.length?tm.sources:tm.rules):[];
       if(sources.length)el.appendChild(buildSourcesDropdown(sources));
       if(tm.debug){el.appendChild(buildDebugPanel(tm.debug));paintDebugStrip(tm.debug);}
       if(gen===VIEW_GEN&&(data.tool_request||(options.requestedTool&&!data.blocked)))
         await runTool(data.tool_request||options.requestedTool,c,el);
-      if(gen===VIEW_GEN)scrollBottom();
-      setSending(false);
+      if(gen===VIEW_GEN&&followReply)scrollBottom();
+      if(gen===VIEW_GEN)setSending(false);
       return true;
     }catch(err){
+      if(replyController===control)replyController=null;
+      if(control.signal.aborted){
+        await stream.finish(stream.text);
+        tm.content=stream.text;
+        c.messages.push({role:"error",content:"Stopped on this device."});
+        if(viewAtSend===VIEW_GEN&&c===activeChat()){el.appendChild(buildErrorNote("Stopped on this device."));setSending(false);}
+        return false;
+      }
+      if(viewAtSend!==VIEW_GEN){
+        c.messages.push({role:"error",content:"Reply interrupted."});return false;
+      }
       if(!reachedServer)setStatus("offline");
       const message=(err&&err.message)||"Can't reach the server. Please try again.";
       const partial=stream.text;
@@ -1898,7 +1644,11 @@
           if(failed>0&&c.messages[failed-1].role==="student")c.messages.splice(failed-1,1);
         }
         if(!c.messages.length&&c.isNew){c.title="New chat";renderSidebar();}
-        c.messages.push({role:"error",content:message});
+        c.messages.push({role:"error",content:message,retry:()=>{
+          if(sending||navigationBusy||toolRunning||activeChat()!==c)return;
+          if(els.input.value&&els.input.value!==text){els.input.focus();return;}
+          els.input.value=text;return send(options);
+        }});
         if(!els.input.value)els.input.value=text;
         if(c.id===activeChatId)renderMessages();
       }
@@ -1909,7 +1659,11 @@
 
   function updateComposer(){
     const c=activeChat(),ended=!!(c&&c.ended);
-    els.sendBtn.disabled=sending||navigationBusy||toolRunning||ended;
+    const stopping=sending&&replyController;
+    els.sendBtn.disabled=!stopping&&(sending||navigationBusy||toolRunning||ended);
+    els.sendBtn.title=stopping?"Stop generating":"Send";
+    els.sendBtn.setAttribute("aria-label",els.sendBtn.title);
+    els.sendBtn.classList.toggle("stoppable",!!stopping);
     els.input.disabled=sending||navigationBusy||toolRunning||ended;
     els.input.placeholder=ended?"This conversation has ended. Start a new chat.":"Ask a question…";
     $s("addFileBtn").disabled=navigationBusy||sending||toolRunning||FILES.length>=FILE_MAX;
@@ -1937,6 +1691,7 @@
     // erroring meanwhile. Retry a few times and show "Waking…" so a sleeping-but-
     // reachable server isn't misreported as a hard "Offline".
     for(let i=0;i<3;i++){
+      if(document.hidden)return;
       try{const r=await fetch(API_BASE+"/health",{cache:"no-store"});if(r.ok){setStatus("online");return;}}catch{}
       setStatus("waking");
       await new Promise(res=>setTimeout(res,2500));
@@ -1947,7 +1702,13 @@
   const $s=id=>document.getElementById(id);
 
   // wiring
-  els.sendBtn.onclick=send;
+  els.sendBtn.onclick=()=>sending&&replyController?replyController.abort():send();
+  $s("studyRoom").onclick=studyRoom;
+  $s("archive").onclick=e=>{archiveView=!archiveView;e.currentTarget.textContent=archiveView?"Back":"Archive";renderSidebar();};
+  els.chatList.addEventListener("scroll",()=>{
+    const list=els.chatList;
+    if(nextPage&&list.scrollTop>0&&list.scrollHeight-list.scrollTop-list.clientHeight<60)moreChats().catch(()=>chronosToast("Could not load conversations.","error"));
+  },{passive:true});
   els.newChatBtn.onclick=async()=>{if(await newChat())els.input.focus();};
   els.newChatBtnMobile.onclick=async()=>{if(await newChat())els.input.focus();};
   els.input.addEventListener("keydown",e=>{
@@ -1956,7 +1717,8 @@
     const enterSends=uiPref("enterSend",true);
     if(enterSends?!e.shiftKey:(e.ctrlKey||e.metaKey)){e.preventDefault();send();}
   });
-  $s("chatSearch").addEventListener("input",e=>{chatFilter=e.target.value;renderSidebar();});
+  $s("chatSearch").addEventListener("input",e=>{chatFilter=e.target.value;renderSidebar();
+    if(chatFilter.trim().length>=2)allPages().catch(()=>chronosToast("Search is limited to loaded chats.","error"));});
   $s("settingsBtn").onclick=()=>ChronosSettings.open({
     tutor:true,
     onReplayTour:()=>window.__tutOpen&&window.__tutOpen(),
@@ -1966,6 +1728,7 @@
   // Delete every conversation the student has, across courses. The server owns
   // deletion one chat at a time; this just walks the saved ones.
   async function clearAllChats(){
+    await allPages();
     const saved=ALL_CHATS.filter(c=>!c.isNew);
     for(const c of saved)await Chronos.apiJson("/chats/"+encodeURIComponent(c.id),undefined,"DELETE");
     ALL_CHATS=ALL_CHATS.filter(c=>c.isNew);chats=chats.filter(c=>c.isNew);
@@ -2011,8 +1774,10 @@
 
   function paintClassSwitcher(){
     const sel=$s("classSwitcher");sel.innerHTML="";
-    CLASSES.forEach(c=>{const o=document.createElement("option");o.value=c.id;o.textContent=c.name;sel.appendChild(o);});
-    if(ACTIVE_CLASS)sel.value=ACTIVE_CLASS;
+    CLASSES.forEach(c=>{const o=document.createElement("option");o.value=c.id;o.textContent=[progress(c.id).icon,c.name].filter(Boolean).join(" ");sel.appendChild(o);});
+    if(ACTIVE_CLASS){sel.value=ACTIVE_CLASS;
+      document.documentElement.style.setProperty("--course-color",progress().color||"var(--accent)");
+    }
   }
 
   // Load classes; returns true if the student is in at least one.
@@ -2020,7 +1785,7 @@
     const result=pending?await pending:null;
     if(result&&result.error)throw result.error;
     CLASSES=result?result.value:await Chronos.listClasses();
-    let pick=localStorage.getItem(CLASS_KEY);
+    let pick=localStorage.getItem(IS_TEACHER?"chronos_teacher_class":CLASS_KEY);
     if(!CLASSES.find(c=>c.id===pick))pick=CLASSES.length?CLASSES[0].id:null;
     ACTIVE_CLASS=pick;
     if(ACTIVE_CLASS)localStorage.setItem(CLASS_KEY,ACTIVE_CLASS);
@@ -2039,7 +1804,7 @@
 
   async function switchClass(id){
     if(!id||id===ACTIVE_CLASS)return;
-    let target=ALL_CHATS.find(c=>c.classId===id);
+    let target=ALL_CHATS.find(c=>c.classId===id&&!c.archived);
     if(!target){
       target={id:tempId(),title:"New chat",classId:id,messages:[],loaded:true,isNew:true};
       ALL_CHATS.unshift(target);
@@ -2050,7 +1815,7 @@
 
   // Show only the active class's conversations.
   async function applyClassFilter(fresh){
-    const available=ALL_CHATS.filter(c=>c.classId===ACTIVE_CLASS);
+    const available=ALL_CHATS.filter(c=>c.classId===ACTIVE_CLASS&&!c.archived);
     // Opening the page starts on a blank chat (reusing an empty one); switching course
     // still lands on the most recent conversation.
     const blankOne=fresh&&available.find(c=>c.isNew&&!c.messages.length);
@@ -2066,13 +1831,10 @@
     try{
       const result=pending?await pending:null;
       if(result&&result.error)throw result.error;
-      const d=result?result.data:await Chronos.apiJson("/chats",undefined,"GET");
+      const d=result?result.data:await Chronos.apiJson("/chats?page=1",undefined,"GET");
+      nextPage=d.next;
       const retained=new Map(ALL_CHATS.map(c=>[c.id,c]));
-      const saved=(d.chats||[]).map(c=>{
-        const local=retained.get(c.id);
-        return local?Object.assign(local,{title:c.title,classId:c.class_id}):
-          {id:c.id,title:c.title,classId:c.class_id,messages:[],loaded:false,isNew:false};
-      });
+      const saved=d.chats.map(c=>Object.assign(retained.get(c.id)||fromServer(c),c));
       ALL_CHATS=saved.concat(ALL_CHATS.filter(c=>c.isNew&&!saved.includes(c)));
     }catch(e){
       if(!ALL_CHATS.length)throw new Error("Could not load conversations. Please refresh and try again.");
@@ -2080,7 +1842,7 @@
     }
     if(!(await applyClassFilter(fresh)))throw new Error("Could not open a conversation. Please try again.");
     // Quietly fetch the few most recent conversations so opening one is instant.
-    ALL_CHATS.filter(c=>c.classId===ACTIVE_CLASS).slice(0,4).forEach(warmChat);
+    ALL_CHATS.filter(c=>c.classId===ACTIVE_CLASS).filter(c=>!c.archived).slice(0,1).forEach(warmChat);
   }
 
   // ---- the student's own work (assignment + rubric) ----
@@ -2133,12 +1895,12 @@
     fileErr("Reading "+file.name+"…");
     try{
       // No Content-Type header: FormData has to set its own multipart boundary.
-      const res=await Chronos.apiFetch("/student/files",{method:"POST",body:fd});
+      const res=await transfer("/student/files",fd,label=>{if(chat===activeChat())fileErr(file.name+" · "+label);});
       let d={};try{d=await res.json();}catch(e){}
       if(!res.ok||d.error){if(chat===activeChat())fileErr(d.error||"Could not attach that file.");renderFiles();return;}
       chat.files=chat.files||[];
       chat.files.push({id:d.id,name:d.name,kind:d.kind});
-      if(chat===activeChat()){FILES=chat.files;fileErr(d.warning||"");}
+      if(chat===activeChat()){FILES=chat.files;fileErr(d.warning||"");chronosToast(file.name+" attached");}
     }catch(e){if(chat===activeChat())fileErr("Can’t reach the server.");}
     renderFiles();
   }
@@ -2244,7 +2006,7 @@
   // role check. The server authorizes each of them itself.
   const early=Chronos.whenSignedIn().then(()=>({
     classes:Chronos.listClasses().then(value=>({value}),error=>({error})),
-    chats:Chronos.apiJson("/chats",undefined,"GET").then(data=>({data}),error=>({error})),
+    chats:Chronos.apiJson("/chats?page=1",undefined,"GET").then(data=>({data}),error=>({error})),
   }));
 
   // Teachers can use the tutor too, so both roles are allowed here (the backend
@@ -2262,7 +2024,17 @@
       const skel=$s("chatSkel");if(skel)skel.remove();
       info.role==="teacher"?showTeacherNoClassGate():showJoinGate();
     }else await loadChats(started.chats,true);
-    checkServer();setInterval(checkServer,15000);
+    let timer,checking=false;
+    async function ping(){
+      clearTimeout(timer);
+      if(document.hidden||checking)return;
+      checking=true;
+      try{await checkServer();}finally{
+        checking=false;
+        if(!document.hidden)timer=setTimeout(ping,document.querySelector('[data-status-dot][data-state="online"]')?120000:20000);
+      }
+    }
+    document.addEventListener("visibilitychange",ping);window.addEventListener("online",ping);ping();
   }).catch(e=>showPageError((e&&e.message)||"Something went wrong. Please refresh.")).finally(ChronosNav.finishLoading);
 </script>
 

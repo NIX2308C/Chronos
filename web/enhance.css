@@ -1,0 +1,36 @@
+.study-btn,.study-panel summary,#insights summary,.metric-detail summary{cursor:pointer;color:var(--accent);font:500 13px/1.5 var(--sans)}
+.study-btn{padding:8px 12px;margin:4px 5px 4px 0;border:1px solid var(--rule);border-radius:12px;background:var(--paper);transition:background .2s,transform .2s;overflow-wrap:anywhere}
+.study-btn:hover{background:var(--hi);transform:translateY(-1px)}
+.study-panel{width:min(94vw,560px);max-height:86dvh;overflow:auto;margin:auto;padding:25px;color:var(--ink);background:var(--paper);border:1px solid var(--rule);border-radius:22px;box-shadow:0 18px 80px #0003;font:14px/1.55 var(--sans);overflow-wrap:anywhere}
+.study-panel::backdrop{background:#0e171663;backdrop-filter:blur(4px)}
+.study-panel>button:first-child{float:right}
+.study-panel h2{font:500 30px/1.25 var(--serif);margin:8px 0 20px}
+.study-panel h3{margin:20px 0 8px;font-weight:600}
+.study-panel label,.study-panel small,.study-panel output,.origin{display:block;margin:9px 0}
+.study-panel input[type=range]{width:80%;margin-left:14px;accent-color:var(--accent)}
+.origin,.history-group,#insights p,.metric-detail p{font:400 13px/1.55 var(--sans);color:var(--sub)}
+.history-group{margin:12px 14px 4px;overflow-wrap:anywhere}
+.docent-student .side-label{padding:12px 18px 6px}
+.empty-state .study-btn{margin-top:16px;max-width:100%}
+.docent-student .course-select{border-inline-start:4px solid var(--course-color,var(--accent));padding-inline-start:8px}
+.docent-student .composer{transition:box-shadow .24s,border-color .24s;box-shadow:0 5px 16px #1021200a}
+.docent-student .composer:focus-within{border-color:var(--course-color);box-shadow:0 0 0 3px color-mix(in srgb,var(--course-color) 16%,transparent)}
+.stoppable>*{display:none!important}.stoppable:after{content:"";background:currentColor;width:13px;height:13px;border-radius:3px}
+.study-note{color:var(--bad);margin:8px 0}
+#insights{margin:18px 0;padding:20px;overflow-wrap:anywhere}
+#insights details,.study-panel details,.metric-detail{margin-top:12px;padding-top:10px;border-top:1px solid var(--rule)}
+#insights p,#insights output{display:block;margin:8px 0}
+.study-trend:not([hidden]){display:flex;gap:4px;height:110px;align-items:end;margin:16px 0 8px}
+.study-trend button{flex:1;border:0;max-width:50px;min-width:3px;background:linear-gradient(to top,var(--gold) var(--uncertain),var(--accent) var(--uncertain));border-radius:5px 5px 0 0;cursor:pointer}
+.study-trend button:hover{opacity:.72}
+.tool-stage .tool-score{width:120px;min-height:120px;margin:10px auto;display:grid;place-items:center;background:radial-gradient(circle closest-side,var(--paper) 88%,transparent 90%),conic-gradient(var(--accent) var(--score,360deg),var(--rule) 0);border-radius:50%;font-size:22px}
+@keyframes study-in{from{opacity:0;transform:translateY(7px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes ready-glow{50%{box-shadow:0 0 0 5px var(--accent-soft)}}
+@media(prefers-reduced-motion:no-preference){
+ html:not([data-motion=reduce]) :is(.study-panel[open],.tool-complete,.gate-card,.file-chip){animation:study-in .24s ease-out}
+ html:not([data-motion=reduce]) :is(.upload-ready,.tool-score){animation:ready-glow .62s ease-out}
+ html:not([data-motion=reduce]) .chat-ind.ready:not(.jump){transition:transform .32s cubic-bezier(.24,1.22,.4,1),height .2s}
+ html:not([data-motion=reduce]) .reply-status[data-phase=thinking]::after{content:"⌛";font-size:13px;display:block;animation:welcome-glass-turn 4s ease-in-out infinite}
+}
+@media(max-width:1000px){.auth-lead:after{content:"Study with your course materials, one question at a time.";display:block;color:var(--accent);font:italic 18px/1.4 var(--serif);margin-top:8px}}
+@media(max-height:650px){.empty-state>.origin,.empty-state>.study-btn{display:none}}

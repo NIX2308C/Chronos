@@ -25,6 +25,7 @@
 <link href="icons/apple-touch-icon-180.png" rel="apple-touch-icon"/>
 <script src="ink.js?v=editorial1" defer></script>
 <script src="maintenance.js" defer></script>
+<link rel="stylesheet" href="/enhance.css?v=study1"/>
 </head>
 <body class="docent-app docent-analytics">
 <script src="transition.js?v=motion1"></script>
@@ -121,6 +122,7 @@
         </div>
       </div>
 
+      <section id="insights" class="card"></section>
       <div class="stack">
         <section class="card trends">
           <div class="card-hd"><h2 class="card-title">Course activity</h2>
@@ -201,6 +203,7 @@
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="/insights.js?v=study1"></script>
 <script src="auth.js"></script>
 <script src="theme.js?v=editorial1"></script>
 <script src="mobile.js?v=ink2"></script>
@@ -564,7 +567,7 @@
       $("kGrounded").textContent = d.total_questions
         ? Math.round(d.grounded_conversations/d.total_questions*100)+"%"
         : "—";
-      renderTrends(d);
+      renderTrends(d);renderInsights(d,classId);
       renderTopics(d.categories||[]);
       renderGaps(d.unanswered||[]);
       renderRepeats(d.repeats||[]);

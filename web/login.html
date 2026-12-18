@@ -22,6 +22,7 @@
 <link href="icons/apple-touch-icon-180.png" rel="apple-touch-icon"/>
 <script src="ink.js?v=editorial1" defer></script>
 <script src="maintenance.js" defer></script>
+<link rel="stylesheet" href="/enhance.css?v=study1"/>
 </head>
 <body>
 <script src="transition.js?v=motion1"></script>
@@ -251,7 +252,7 @@
 
     function sources(list){
       srcEl.textContent = "";
-      list.forEach(s => {
+      (role==="teacher"?list:["Course material matched"]).forEach(s => {
         const d = document.createElement("span");
         d.textContent = s;
         srcEl.appendChild(d);

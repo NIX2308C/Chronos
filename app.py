@@ -21,6 +21,7 @@ from firebase_admin import credentials, firestore, auth as fb_auth
 from google.api_core.exceptions import AlreadyExists, FailedPrecondition, NotFound
 from persistence import save_turn, delete_namespace
 from activities import parse_activity, _decline_reason
+import learning
 import ingestion
 from retrieval import rerank
 from course_stats import dashboard, _group_questions, activity_series
@@ -2340,19 +2341,89 @@ def _user_profile(uid, class_id):
     return db.collection("Users").document(uid).collection("Profiles").document(class_id)
 
 
+@app.route('/assets/<path:name>')
+def web_asset(name):
+    return send_from_directory(os.path.join(WEB_DIR, "assets"), name, max_age=3600)
+
+
+@app.route('/<any("study.js","library.js","activities.js","enhance.css","insights.js","transfer.js"):name>')
+def study_asset(name):
+    return send_from_directory(WEB_DIR, name, max_age=3600)
+
+
+@app.route('/course-feedback', methods=['POST'])
+@require_auth
+def feedback():
+    data = request.get_json(silent=True) or {}
+    cid, vote = data.get("class_id"), data.get("vote")
+    if not isinstance(cid, str) or not valid_doc_id(cid):
+        return jsonify(error="Choose a course."), 400
+    role = get_role(request.uid)
+    if not user_in_class(request.uid, cid, role):
+        return jsonify(error="Course unavailable."), 403
+    course = db.collection("Classes").document(cid)
+    choices = ("clear", "examples", "pace", "practice")
+    if role == "teacher":
+        totals = (course.get().to_dict() or {}).get("feedback", {})
+        return jsonify(counts={k: totals.get(k, 0) for k in choices})
+    if role != "student" or vote not in choices:
+        return jsonify(error="Choose a response."), 400
+    if rate_limited(f"feedback:{request.uid}", 4, 3600):
+        return jsonify(error="Please try again later."), 429
+    course.update({"feedback." + vote: firestore.Increment(1)})
+    return jsonify(sent=True)
+
+
+@app.route('/chats/<chat_id>/organize', methods=['POST'])
+@require_auth
+def organize(chat_id):
+    if not valid_doc_id(chat_id):
+        return jsonify(error="Invalid chat."), 400
+    ref = _user_chats(request.uid).document(chat_id)
+    snap = ref.get()
+    if not snap.exists or not user_in_class(request.uid, snap.get("class_id"), get_role(request.uid)):
+        return jsonify(error="Conversation unavailable."), 404
+    body = request.get_json(silent=True) or {}
+    fields = {k: body[k] for k in ("favorite", "archived") if isinstance(body.get(k), bool)}
+    for k in ("title", "folder"):
+        if isinstance(body.get(k), str):
+            fields[k] = " ".join(body[k].split())[:80]
+    if not fields or fields.get("title") == "":
+        return jsonify(error="Enter a name."), 400
+    ref.update(fields)
+    return jsonify(fields)
+
+
+def page_rows(collection, field, size):
+    query = collection.order_by(field, direction=firestore.Query.DESCENDING)
+    cursor = request.args.get("before")
+    if cursor:
+        if not valid_doc_id(cursor):
+            raise ValueError("Invalid cursor")
+        snap = collection.document(cursor).get()
+        if not snap.exists:
+            raise ValueError("Refresh to reload history.")
+        query = query.start_after(snap)
+    docs = list(query.limit(size + 1).stream())
+    return docs[:size], docs[size-1].id if len(docs) > size else None
+
+
 @app.route('/chats', methods=['GET'])
 @require_auth
 def list_chats():
     """List the signed-in student's saved conversations, newest first."""
-    try:
+    cursor = None
+    if request.args.get("page"):
+        try:
+            docs, cursor = page_rows(_user_chats(request.uid), "last_active", 30)
+        except ValueError as e:
+            return jsonify(error=str(e)), 400
+    else:
         docs = list(
             _user_chats(request.uid)
             .order_by("last_active", direction=firestore.Query.DESCENDING)
             .stream()
         )
-    except Exception:
-        # Missing index / no docs yet — fall back to an unordered read.
-        docs = list(_user_chats(request.uid).stream())
     chats = []
     for d in docs:
         m = d.to_dict() or {}
@@ -2361,32 +2432,37 @@ def list_chats():
             "title": m.get("title") or "New chat",
             "class_id": m.get("class_id"),
             "last_active": _ts_seconds(m.get("last_active")),
+            "favorite": bool(m.get("favorite")), "archived": bool(m.get("archived")),
+            "folder": m.get("folder", ""),
         })
     chats.sort(key=lambda c: c["last_active"], reverse=True)
-    return jsonify({"chats": chats})
+    logger.info("history_page chats=%d", len(chats))
+    return jsonify({"chats": chats, "next": cursor})
 
 
 @app.route('/chats/<chat_id>/messages', methods=['GET'])
 @require_auth
 def chat_messages(chat_id):
-    """Return all messages for one of the user's conversations, oldest first."""
+    """Return a bounded window, oldest first within each page."""
     if not valid_doc_id(chat_id):
         return jsonify({"error": "Chat not found"}), 404
     chat_ref = _user_chats(request.uid).document(chat_id)
     chat_snap = chat_ref.get()
     if not chat_snap.exists:
         return jsonify({"error": "Chat not found"}), 404
-    # Bounded so one runaway conversation can't turn into an unbounded read.
-    docs = list(
-        chat_ref.collection("Messages").order_by("timestamp", direction=firestore.Query.DESCENDING)
-        .limit(MAX_MESSAGES_RETURNED).stream()
-    )
+    cursor = None
+    collection = chat_ref.collection("Messages")
+    if request.args.get("page"):
+        try:
+            docs, cursor = page_rows(collection, "timestamp", 60)
+        except ValueError as e:
+            return jsonify(error=str(e)), 400
+    else:
+        docs = list(collection.order_by("timestamp", direction=firestore.Query.DESCENDING)
+                    .limit(MAX_MESSAGES_RETURNED).stream())
     docs.reverse()
     is_teacher = get_role(request.uid) == "teacher"
-    # Neither the chat document nor the course settings are read here any more:
-    # between them they only decided whether to ship source excerpts, and that is
-    # a role check now. Two fewer Firestore reads every time a conversation is
-    # opened.
+    # Only teachers receive source excerpts.
     messages = []
     for d in docs:
         m = d.to_dict() or {}
@@ -2402,6 +2478,7 @@ def chat_messages(chat_id):
             # backed the answer) without shipping the material itself.
             "rules": rules if is_teacher else [],
             "grounded": bool(rules),
+            "outside_allowed": bool(m.get("outside_allowed")),
             # Answered off the student's own upload rather than class material.
             "reviewed": bool(m.get("reviewed")),
             # Course material is teacher-only, with no course toggle to loosen it:
@@ -2414,7 +2491,8 @@ def chat_messages(chat_id):
             "blocked": bool(m.get("blocked")),
             "issue_kind": m.get("issue_kind") if m.get("issue_kind") in ("academic", "behavioral") else None,
         })
-    return jsonify({"messages": messages, "ended": bool((chat_snap.to_dict() or {}).get("ended"))})
+    logger.info("messages_page rows=%d", len(messages))
+    return jsonify({"messages": messages, "next": cursor, "ended": bool((chat_snap.to_dict() or {}).get("ended"))})
 
 
 @app.route('/chats/<chat_id>', methods=['DELETE'])
@@ -2542,6 +2620,8 @@ def chat():
         snap = chat_doc.get()
         is_new = not snap.exists
         prev = (snap.to_dict() or {}) if snap.exists else {}
+        if not is_new and prev.get("class_id") != class_id:
+            return jsonify(error="Conversation unavailable."), 404
         if prev.get("ended"):
             return jsonify({"error": ENDED_REPLY, "code": "conversation_ended"}), 409
         if not is_new and "message_count" not in prev:
@@ -2628,6 +2708,10 @@ def chat():
                 chat_meta["title"] = title
                 chat_meta["created_at"] = firestore.SERVER_TIMESTAMP
             chat_meta.update(summarize_exchange(prev, is_new, display or user_message, final_answer, agent["gaps"]))
+            history_stats = prev if is_new or "study_days" in prev else recover_days(chat_doc)
+            chat_meta.update(learning.add_turn(history_stats, time.time(), _issue_kind(display or user_message),
+                                               display or user_message, [str(t) for t in agent["gaps"]
+                                               if _is_material_gap_question(t)]))
             if agent["ended"]:
                 chat_meta["ended"] = True
             profile = None
@@ -2639,7 +2723,8 @@ def chat():
                            "timestamp": firestore.SERVER_TIMESTAMP}
             if display:
                 student_msg["display"] = display
-            tutor_msg = {"role": "teacher", "content": final_answer, "rules": teacher_rules,
+            outside_allowed = not settings["grounded_only"] and not teacher_rules and not is_small_talk
+            tutor_msg = {"outside_allowed": outside_allowed, "role": "teacher", "content": final_answer, "rules": teacher_rules,
                           "sources": teacher_sources, "reviewed": reviewed,
                           "tool_request": tool_request, "gap_topics": agent["gaps"],
                           "blocked": bool(blocked),
@@ -2652,6 +2737,7 @@ def chat():
                 "rules_used": teacher_rules if role == "teacher" else [],
                 "sources": teacher_sources if role == "teacher" else [],
                 "grounded": bool(teacher_rules),
+                "outside_allowed": outside_allowed,
                 "reviewed": reviewed,
                 "tool_request": tool_request,
                 "toolkits": enabled_tool_types(settings),
@@ -3635,6 +3721,29 @@ def student_profile_view():
     })
 
 
+def recover_days(ref):
+    """Rebuild missing event dates from messages, never from a chat's latest visit."""
+    state = {"study_days": {}, "study_events": []}
+    for msg in ref.collection("Messages").order_by("timestamp").stream():
+        m = msg.to_dict() or {}
+        ts = _ts_seconds(m.get("timestamp"))
+        text = (m.get("display") or m.get("content") or "").strip()
+        if m.get("role") == "student" and text:
+            if not state.get("opening") and _issue_kind(text) != "behavioral":
+                state["opening"] = text[:300]
+            state.update(learning.add_turn(state, ts, _issue_kind(text), text, []))
+        elif m.get("gap_topics"):
+            for topic in m["gap_topics"]:
+                if _is_material_gap_question(topic):
+                    state["study_events"].append({"at": ts, "kind": "gap", "text": str(topic)[:300]})
+                    key = datetime.fromtimestamp(ts, timezone.utc).date().isoformat()
+                    row = state["study_days"].setdefault(key, {})
+                    row["gap"] = row.get("gap", 0) + 1
+    state["study_events"] = state["study_events"][-200:]
+    state["study_days"] = dict(sorted(state["study_days"].items())[-366:])
+    return state
+
+
 @app.route('/stats', methods=['POST'])
 @require_teacher
 def stats():
@@ -3678,7 +3787,7 @@ def stats():
         # NOT count as another question/topic — the whole conversation counts once.
         convos = []            # {opening, context, last_ts, uid, gapped} per conversation
         gaps = []              # material coverage gaps
-        learning = []          # explicit confusion/uncertainty evidence
+        learning_rows = []          # explicit confusion/uncertainty evidence
         concerns = []          # conduct/safety signals, never academic gaps
         session_count = 0
         legacy_chats = 0       # chats still needing the slow per-message read
@@ -3686,104 +3795,51 @@ def stats():
             m.id for m in
             db.collection("Classes").document(class_id).collection("Members").stream()
         ]
-        for uid in member_uids:
-            chats = (
-                db.collection("Users").document(uid).collection("Chats")
-                .where("class_id", "==", class_id).stream()
-            )
-            for chat in chats:
-                session_count += 1
-                d = chat.to_dict() or {}
-
-                if d.get("stat_v") == STAT_SUMMARY_VERSION:
-                    # Fast path: /chat already summarized this conversation, so
-                    # the chat document alone answers everything below.
-                    last_ts = _ts_seconds(d.get("last_active"))
-                    if cutoff is not None and last_ts < cutoff:
-                        continue
-                    # Re-filtered on read: chats summarized before _is_real_question
-                    # existed still carry keysmashes and abuse in their gap list.
-                    chat_gaps = [q for q in (d.get("material_gaps") or []) if _is_material_gap_question(q)]
-                    chat_learning = [q for q in (d.get("learning_gaps") or []) if _issue_kind(q) == "academic"]
-                    chat_concerns = [q for q in (d.get("concerns") or []) if _issue_kind(q) == "behavioral"]
-                    # Concerns are collected before the opening is judged, so a
-                    # conversation that is *only* abuse still reaches the teacher
-                    # — under Behavioral concerns, which is the panel for it.
-                    concerns.extend((last_ts, q, uid) for q in chat_concerns)
-
-                    opening = (d.get("opening") or d.get("title") or "").strip()
-                    # Chats written before the block existed still have a swear
-                    # stored as their opening. Dropping them here is what keeps
-                    # the existing data out of Recent questions, Most repeated
-                    # and the topic list without a migration.
-                    if not opening or profanity.is_profane(opening):
-                        continue
-                    convos.append({
-                        "opening": opening,
-                        "context": (d.get("context") or opening),
-                        "last_ts": last_ts,
-                        "uid": uid,
-                        "gapped": bool(chat_gaps),
-                    })
-                    # Per-gap timestamps aren't stored; the chat's last activity
-                    # is close enough for "most recent first" ordering.
-                    gaps.extend((last_ts, q, uid) for q in chat_gaps)
-                    learning.extend((last_ts, q, uid) for q in chat_learning)
-                    continue
-
-                # Legacy path, for conversations written before summaries existed:
-                # replay the messages in timestamp order so each tutor answer pairs
-                # with the question right before it.
+        daily = {}
+        query_started = time.perf_counter()
+        for uid, chat in learning.chat_rows(db, class_id, member_uids, os.getenv("COURSE_GROUP_INDEX") == "1"):
+            session_count += 1
+            d = chat.to_dict() or {}
+            last_ts = _ts_seconds(d.get("last_active"))
+            if cutoff and last_ts and last_ts < cutoff:
+                continue
+            if "study_days" not in d:
                 legacy_chats += 1
-                msgs = []
-                chat_gaps = []          # (ts, topic) the tutor flagged with mark_gap
-                chat_learning = []
-                chat_concerns = []
-                for msg in chat.reference.collection("Messages").order_by("timestamp").stream():
-                    m = msg.to_dict() or {}
-                    role = m.get("role")
-                    content = (m.get("content") or "").strip()
-                    if role == "student":
-                        if content:
-                            msgs.append((m.get("timestamp"), content))
-                            issue = _issue_kind(content)
-                            if issue == "academic":
-                                chat_learning.append((_ts_seconds(m.get("timestamp")), content))
-                            elif issue == "behavioral":
-                                chat_concerns.append((_ts_seconds(m.get("timestamp")), content))
-                    elif role == "teacher":
-                        chat_gaps.extend((_ts_seconds(m.get("timestamp")), str(t)) for t in (m.get("gap_topics") or [])
-                                         if _is_material_gap_question(t))
-                if msgs:
-                    msgs.sort(key=lambda x: _ts_seconds(x[0]))
-                    last_ts = max(_ts_seconds(t) for t, _ in msgs)
-                    if cutoff is not None and last_ts < cutoff:
-                        continue
-                    gaps.extend((ts, q, uid) for ts, q in chat_gaps)
-                    learning.extend((ts, q, uid) for ts, q in chat_learning)
-                    concerns.extend((ts, q, uid) for ts, q in chat_concerns)
-                    # Same rule as the fast path: flagged messages are already
-                    # counted above, and must not also appear as questions. The
-                    # conversation drops out entirely when abuse is all it was.
-                    clean = [(t, c) for t, c in msgs if not profanity.is_profane(c)]
-                    if not clean:
-                        continue
-                    convos.append({
-                        "opening": clean[0][1],                         # the question that started it
-                        "context": " ".join(c for _, c in clean[:4])[:_SUMMARY_CONTEXT_CHARS],
-                        "last_ts": last_ts,
-                        "uid": uid,
-                        "gapped": bool(chat_gaps),
-                    })
+                recovered = recover_days(chat.reference)
+                if d.get("opening"):
+                    recovered.pop("opening", None)
+                d.update(recovered)
+                try:
+                    chat.reference.update(recovered, option=db.write_option(last_update_time=chat.update_time))
+                except (FailedPrecondition, NotFound):
+                    pass  # A newer exchange or deletion won the race.
+            for day, counts in d["study_days"].items():
+                if cutoff and day < datetime.fromtimestamp(cutoff, timezone.utc).date().isoformat():
+                    continue
+                row = daily.setdefault(day, {})
+                for kind, count in counts.items():
+                    row[kind] = row.get(kind, 0) + count
+            signals = learning.window(d, cutoff, uid)
+            concerns.extend(signals["behavioral"])
+            opening = (d.get("opening") or d.get("title") or "").strip()
+            if not opening or profanity.is_profane(opening):
+                continue
+            gaps.extend(signals["gap"])
+            learning_rows.extend(signals["academic"])
+            convos.append({"opening": opening, "context": d.get("context") or opening,
+                           "last_ts": last_ts, "uid": uid, "gapped": bool(signals["gap"])})
 
+        logger.info("analytics members=%d chats=%d replayed=%d read_ms=%d", len(member_uids),
+                    session_count, legacy_chats, (time.perf_counter()-query_started)*1000)
         if legacy_chats:
             logger.info(
                 "stats(%s): %d/%d conversations still read message-by-message "
                 "(pre-summary chats).", class_id, legacy_chats, session_count
             )
 
-        result = dashboard(convos, gaps, learning, concerns, session_count, member_uids,
+        result = dashboard(convos, gaps, learning_rows, concerns, session_count, member_uids,
                            limit, categorize_conversations)
+        result["daily"] = learning.trends(daily)
         result["activity"] = activity_series(convos, gaps, days, window_end)
         with _stats_lock:
             if generation == _stats_generation:

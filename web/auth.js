@@ -255,6 +255,18 @@
     return data;
   }
 
+  const APP_VERSION = "v3.0";
+  function showVersion(info) {
+    const header = document.querySelector("header.topbar");
+    if (!header) return;
+    header.querySelector(".app-version")?.remove();
+    if (info?.is_dev !== true) return;
+    const label = document.createElement("span");
+    label.className = "app-version";
+    label.textContent = APP_VERSION;
+    header.append(label);
+  }
+
   // Gate a page: ensure a signed-in user whose role is allowed, else redirect to
   // login. `roles` is a single role or an array (e.g. ["student","teacher"] for a
   // page both may use). Returns the user object, or never resolves (redirects).
@@ -263,6 +275,7 @@
     const primary = allowed[0];
     return new Promise((resolve) => {
       onUser(async (user) => {
+        showVersion(null);
         if (!user) {
           clearHint();
           location.replace("/login?role=" + encodeURIComponent(primary));
@@ -276,6 +289,7 @@
           location.replace("/login?role=" + encodeURIComponent(primary) + "&denied=1");
           return;
         }
+        showVersion(info);
         resolve(info);
       });
     });

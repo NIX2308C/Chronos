@@ -236,11 +236,8 @@ html.dark .nav-link.on .msym, html.dark .nav-link.on .material-symbols-outlined 
 .crumbs .crumb-sep { flex: none; color: var(--edge); }
 .crumbs .crumb-now { color: var(--ink); font-weight: 500; }
 .crumbs .crumb-course:empty, .crumbs .crumb-course:empty + .crumb-sep { display: none; }
-.server-state { display: inline-flex; align-items: center; gap: 8px; flex: none; font-size: 12.5px; color: var(--sub); }
-[data-status-dot] { display: inline-block; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--edge); transition: background-color .35s ease; }
-[data-status-dot][data-state="online"] { background: var(--good); }
-[data-status-dot][data-state="waking"] { background: var(--warn); animation: ink-fade 1s ease-in-out infinite alternate; }
-[data-status-dot][data-state="offline"] { background: var(--bad); }
+.app-version { flex: none; color: var(--faint); font: 500 12px/1.4 var(--sans);
+  letter-spacing: .025em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mobile-only { display: none !important; }
 
 .chat-col { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -775,7 +772,6 @@ html.dark .dropzone-ico { color: var(--accent); }
   .chat-top .crumbs .crumb-sep { display: none; }
   .chat-top .crumbs .crumb-course { order: 2; font-size: 12px; }
   .chat-top .crumbs .crumb-now { font-size: 15px; }
-  .chat-top .server-state > span:last-child { display: none; }
   .thread { padding: 20px 16px 16px; }
   .composer-wrap { padding: 6px 12px calc(10px + env(safe-area-inset-bottom)); }
   .composer-foot .hint-keys { display: none; }

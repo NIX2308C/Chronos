@@ -14,7 +14,7 @@
 <link href="transition.css?v=motion1" rel="stylesheet"/>
 <link href="theme.css?v=editorial1" rel="stylesheet"/>
 <link href="mobile.css?v=ink2" rel="stylesheet"/>
-<link href="ink.css?v=editorial1" rel="stylesheet"/>
+<link href="ink.css?v=version1" rel="stylesheet"/>
 <link href="manifest.json" rel="manifest"/>
 <meta content="#F8F8F6" media="(prefers-color-scheme: light)" name="theme-color"/>
 <meta content="#111412" media="(prefers-color-scheme: dark)" name="theme-color"/>
@@ -36,7 +36,6 @@
   </span>
   <span class="auth-top-right">
     <span class="auth-tag">An AI tutor bound to your course material</span>
-    <span class="server-state"><span id="statusDot" data-status-dot></span><span id="statusText" data-status-text>Connecting&hellip;</span></span>
     <button class="ibtn" type="button" data-theme-toggle title="Switch to dark mode"><span class="msym">dark_mode</span></button>
   </span>
 </header>
@@ -117,7 +116,7 @@
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script src="auth.js"></script>
+<script src="auth.js?v=version1"></script>
 <script src="theme.js?v=editorial1"></script>
 <script>
   const $ = (id) => document.getElementById(id);
@@ -197,20 +196,6 @@
   $("loginForm").addEventListener("submit", e => { e.preventDefault(); submit(); });
   if(params.get("denied")) showErr("That page needs a different account. Sign in with the right one.");
   paintMode();
-
-  // Reflect server reachability in the header.
-  function setStatus(text, state){
-    document.querySelectorAll("[data-status-text]").forEach(el=>{el.textContent=text;});
-    document.querySelectorAll("[data-status-dot]").forEach(el=>{el.dataset.state=state;});
-  }
-
-  (async()=>{
-    try{
-      const r = await fetch(Chronos.BASE + "/health", {cache:"no-store"});
-      if(r.ok){ setStatus("System online", "online"); return; }
-    }catch(e){}
-    setStatus("Server offline", "offline");
-  })();
 
   // Already signed in? Skip the form and go where they belong.
   //

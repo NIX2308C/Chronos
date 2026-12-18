@@ -266,7 +266,7 @@
 <meta content="#111412" media="(prefers-color-scheme: dark)" name="theme-color"/>
 <link href="/icons/favicon.ico?v=docent-mark1" rel="icon" sizes="16x16 32x32 48x48"/>
 <link href="icons/apple-touch-icon-180.png" rel="apple-touch-icon"/>
-<link href="ink.css?v=quiet1" rel="stylesheet"/>
+<link href="ink.css?v=version1" rel="stylesheet"/>
 <script src="ink.js?v=editorial1" defer></script>
 <script src="maintenance.js" defer></script>
 <link rel="stylesheet" href="/enhance.css?v=study1"/>
@@ -421,14 +421,11 @@
 <div data-drawer-scrim="sm" aria-hidden="true"></div>
 
 <main class="main">
-<!-- One header at every width: which course, which conversation, and whether
-     the server is reachable. -->
 <header class="topbar chat-top">
 <button data-drawer-toggle="sm" type="button" aria-label="Open menu" title="Menu"><span class="material-symbols-outlined">menu</span></button>
 <div class="crumbs">
 <span class="crumb-course" data-thread-class></span><span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-now" id="threadTitle" data-thread-title>New chat</span>
 </div>
-<span class="server-state"><span id="statusDot" data-status-dot title="Checking…"></span><span id="statusText" data-status-text></span></span>
 <button class="ibtn mobile-only" id="newChatBtnMobile" type="button" aria-label="New conversation" title="New conversation"><span class="material-symbols-outlined">edit_square</span></button>
 </header>
 
@@ -475,7 +472,7 @@
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script src="auth.js"></script>
+<script src="auth.js?v=version1"></script>
 <script src="/library.js?v=study1"></script>
 <script src="/study.js?v=study1"></script>
 <script src="/transfer.js?v=study1"></script>
@@ -483,10 +480,6 @@
 <script src="mobile.js?v=ink2"></script>
 <script src="settings.js?v=ink2"></script>
 <script>
-  // Backend base (same-origin in deployment; dev server via Live Server/file://).
-  // Chronos.BASE comes from auth.js and uses the same detection.
-  const API_BASE=Chronos.BASE;
-
   // --- tiny self-contained markdown renderer (bold, italics, lists, code, headings, links) ---
   // Quotes are escaped too: mdInline drops a matched URL straight into href="…",
   // so anything reaching an attribute has to be quote-safe. Today the URL pattern
@@ -644,7 +637,7 @@
     if(!c.isNew){
       if(!await chronosConfirm("Delete this conversation?"))return;
       try{await Chronos.apiJson("/chats/"+encodeURIComponent(id),undefined,"DELETE");}
-      catch(e){setStatus("offline");return;}
+      catch(e){chronosToast("Could not delete this conversation.","err");return;}
     }else if(id===activeChatId&&FILES.length){
       // A blank conversation can already have immediate-context attachments.
       // Remove those too so abandoning the draft cannot leave private files orphaned.
@@ -1568,7 +1561,6 @@
     const tm={role:"teacher",content:"",rules:[],sources:[],tool:null};c.messages.push(tm);
     const el=buildMsgEl(tm);el.classList.add("enter");els.messagesInner.appendChild(el);
     const b=el.querySelector(".ai-prose"),stream=createReplyStream(b);scrollBottom();
-    let reachedServer=false;
     const tSent=performance.now();let tFirst=0;
     try{
       // The tutor answers from this chat's class. Omit chat_id for a not-yet-saved
@@ -1578,7 +1570,6 @@
       if(options.display)body.display=options.display;
       if(DEBUG)body.debug=true;
       const res=await Chronos.apiFetch("/chat",{signal:control.signal,method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
-      reachedServer=true;setStatus("online");
       const data=await readChatResponse(res,chunk=>{if(!tFirst)tFirst=performance.now();tm.content+=chunk;stream.push(chunk);},phase=>stream.status(phase));
       if(data.error)throw new Error(data.details||data.error);
       if(replyController===control){replyController=null;updateComposer();}
@@ -1628,7 +1619,6 @@
       if(viewAtSend!==VIEW_GEN){
         c.messages.push({role:"error",content:"Reply interrupted."});return false;
       }
-      if(!reachedServer)setStatus("offline");
       const message=(err&&err.message)||"Can't reach the server. Please try again.";
       const partial=stream.text;
       if(partial){
@@ -1671,33 +1661,6 @@
     updateActivityShortcuts();
   }
   function setSending(on){sending=on;updateComposer();if(!on&&!navigationBusy)els.input.focus();}
-
-  const STATUS={online:"Online",waking:"Waking server…",offline:"Offline"};
-
-  function setStatus(state){
-    if(!STATUS[state])state="offline";
-    const label=STATUS[state];
-    // The colour comes from ink.css, keyed on data-state.
-    document.querySelectorAll("[data-status-dot]").forEach(el=>{
-      el.dataset.state=state;
-      el.title=label;
-    });
-    // "Online" needs no words: the dot says it. Only a problem gets a label.
-    paintAll("[data-status-text]",state==="online"?"":label);
-  }
-
-  async function checkServer(){
-    // Free hosting (e.g. Render) sleeps after inactivity and can take ~50s to wake,
-    // erroring meanwhile. Retry a few times and show "Waking…" so a sleeping-but-
-    // reachable server isn't misreported as a hard "Offline".
-    for(let i=0;i<3;i++){
-      if(document.hidden)return;
-      try{const r=await fetch(API_BASE+"/health",{cache:"no-store"});if(r.ok){setStatus("online");return;}}catch{}
-      setStatus("waking");
-      await new Promise(res=>setTimeout(res,2500));
-    }
-    setStatus("offline");
-  }
 
   const $s=id=>document.getElementById(id);
 
@@ -2024,17 +1987,6 @@
       const skel=$s("chatSkel");if(skel)skel.remove();
       info.role==="teacher"?showTeacherNoClassGate():showJoinGate();
     }else await loadChats(started.chats,true);
-    let timer,checking=false;
-    async function ping(){
-      clearTimeout(timer);
-      if(document.hidden||checking)return;
-      checking=true;
-      try{await checkServer();}finally{
-        checking=false;
-        if(!document.hidden)timer=setTimeout(ping,document.querySelector('[data-status-dot][data-state="online"]')?120000:20000);
-      }
-    }
-    document.addEventListener("visibilitychange",ping);window.addEventListener("online",ping);ping();
   }).catch(e=>showPageError((e&&e.message)||"Something went wrong. Please refresh.")).finally(ChronosNav.finishLoading);
 </script>
 
